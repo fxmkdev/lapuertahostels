@@ -41,7 +41,7 @@ function input() {
       "https://www.example.com/en/apartments/rooms?utm_source=test#rooms",
     locale: "en",
     publishedLocaleCodes: ["en", "es"],
-    imagekitBaseUrl: "https://ik.imagekit.io/hostels",
+    mediaBaseUrl: "https://media.example.com",
   };
 }
 
@@ -55,7 +55,7 @@ test("links a CMS-backed organization, arbitrary brand, website, and localized p
         "@id": "https://www.example.com/#organization",
         name: "La Puerta Hostels",
         url: "https://www.example.com/en",
-        logo: "https://ik.imagekit.io/hostels/logo-puerta-simple.png",
+        logo: "https://media.example.com/logo-puerta-simple.png",
         sameAs: ["https://instagram.com/lapuertahostels"],
         brand: { "@id": "https://www.example.com/#brand-apartments" },
       },
@@ -64,7 +64,7 @@ test("links a CMS-backed organization, arbitrary brand, website, and localized p
         "@id": "https://www.example.com/#brand-apartments",
         name: "La Puerta Apartments",
         url: "https://www.example.com/en/apartments",
-        logo: "https://ik.imagekit.io/hostels/logo-puerta-simple.png",
+        logo: "https://media.example.com/logo-puerta-simple.png",
       },
       {
         "@type": "WebSite",
@@ -81,8 +81,7 @@ test("links a CMS-backed organization, arbitrary brand, website, and localized p
         url: "https://www.example.com/en/apartments/rooms",
         inLanguage: "en",
         description: "Choose your room",
-        image:
-          "https://ik.imagekit.io/hostels/tr:w-1200,h-630/room%20photo.jpg",
+        image: "https://media.example.com/room%20photo.jpg",
         isPartOf: { "@id": "https://www.example.com/#website" },
         publisher: { "@id": "https://www.example.com/#organization" },
         about: { "@id": "https://www.example.com/#brand-apartments" },
@@ -162,10 +161,10 @@ describe("optional values", () => {
     "javascript:alert(1)",
     "data:image/png;base64,abc",
     "https://user:password@example.com",
-    "https://ik.imagekit.io/hostels?query=true",
-    "https://ik.imagekit.io/hostels#fragment",
+    "https://media.example.com?query=true",
+    "https://media.example.com#fragment",
   ])("omits invalid image bases: %s", (base) => {
-    const nodes = buildStructuredData({ ...input(), imagekitBaseUrl: base })![
+    const nodes = buildStructuredData({ ...input(), mediaBaseUrl: base })![
       "@graph"
     ];
     expect(nodes.every((node) => !node.logo && !node.image)).toBe(true);

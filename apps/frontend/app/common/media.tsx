@@ -99,16 +99,33 @@ export function MediaPlaceholder({
 }
 
 export function getSocialImage(
-  media: Media,
+  media: Media | string | null | undefined,
   baseUrl: string,
-  preset: "opengraph" | "twitter",
+  preset: "opengraph" | "twitter" | "original",
   useDerivatives = true,
 ) {
-  const variant = useDerivatives
-    ? readImageManifest(media.imageVariants)?.variants.find(
-        (v) => v.preset === preset,
-      )
-    : undefined;
+  if (
+    !isObject(media) ||
+    !media.filename?.trim() ||
+    !media.mimeType?.startsWith("image/")
+  )
+    return undefined;
+  if (!URL.canParse(baseUrl)) return undefined;
+  const url = new URL(baseUrl);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    return undefined;
+  const variant =
+    useDerivatives && preset !== "original"
+      ? readImageManifest(media.imageVariants)?.variants.find(
+          (v) => v.preset === preset,
+        )
+      : undefined;
   const dimensions = getDisplayDimensionsFromMedia(media);
   return {
     url: publicMediaUrl(

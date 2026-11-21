@@ -17,7 +17,6 @@ import { PAGE_DEPTH } from "~/cms-data";
 import { getSettings, tryGetLocalizedPathname } from "~/cms-data.server";
 import type { LocaleConfig } from "@lapuertahostels/payload-types";
 import { getLanguageSuggestion } from "~/language-suggestion.server";
-
 import { buildStructuredData } from "~/common/structured-data";
 
 export const meta: MetaFunction<typeof loader> = ({
@@ -43,7 +42,8 @@ export const meta: MetaFunction<typeof loader> = ({
         canonicalUrl: loaderData.canonicalUrl,
         locale: rootLoaderData.locale,
         publishedLocaleCodes: loaderData.publishedLocaleCodes,
-        imagekitBaseUrl: rootLoaderData.environment.imagekitBaseUrl,
+        mediaBaseUrl: rootLoaderData.environment.mediaBaseUrl,
+        mediaUseDerivatives: rootLoaderData.environment.mediaUseDerivatives,
       })
     : undefined;
   return [
@@ -117,23 +117,18 @@ function getTwitterCardImageMeta(
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
-  if (!image) {
-    return [];
-  }
-
-  if (typeof image !== "object") {
-    throw new Error("Invalid image");
-  }
+  const social = getSocialImage(
+    image,
+    rootLoaderData.environment.mediaBaseUrl,
+    "twitter",
+    rootLoaderData.environment.mediaUseDerivatives,
+  );
+  if (!social) return [];
 
   return [
     {
       name: "twitter:image",
-      content: getSocialImage(
-        image,
-        rootLoaderData.environment.mediaBaseUrl,
-        "twitter",
-        rootLoaderData.environment.mediaUseDerivatives,
-      ).url,
+      content: social.url,
     },
     {
       name: "twitter:image:alt",
@@ -147,13 +142,6 @@ function getOpenGraphImageMeta(
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
-  if (!image) {
-    return [];
-  }
-
-  if (typeof image !== "object") {
-    throw new Error("Invalid image");
-  }
 
   const social = getSocialImage(
     image,
@@ -161,6 +149,7 @@ function getOpenGraphImageMeta(
     "opengraph",
     rootLoaderData.environment.mediaUseDerivatives,
   );
+  if (!social) return [];
 
   return [
     {
