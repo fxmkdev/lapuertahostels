@@ -41,6 +41,15 @@ export const WithoutCallToAction: Story = {
   },
 };
 
+export const ShortMessage: Story = {
+  args: {
+    ...Default.args,
+    id: "mobile-short",
+    message: "This is a banner.",
+    cta: callToAction2("Book Now"),
+  },
+};
+
 export const LongSpanishLabel: Story = {
   args: {
     ...Default.args,
