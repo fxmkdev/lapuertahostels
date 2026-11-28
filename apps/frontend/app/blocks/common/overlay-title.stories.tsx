@@ -112,6 +112,15 @@ export const LongEnglish: Story = {
   args: { ...Default.args, ...longEnglishOverlay, position: "center" },
 };
 
+export const EmptySupportingText: Story = {
+  args: {
+    ...Default.args,
+    supportingText: richTextRoot(
+      paragraph(text("")),
+    ) as OverlayTitleProps["supportingText"],
+  },
+};
+
 export const LongSpanish: Story = {
   args: { ...Default.args, ...longSpanishOverlay, position: "center" },
 };

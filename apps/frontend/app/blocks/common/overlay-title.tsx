@@ -7,6 +7,7 @@ import type { RichTextObject } from "@lapuertahostels/rich-text";
 import { PageLink } from "~/common/page-link";
 import { RichTextParagraph } from "~/common/paragraph";
 import type { Page } from "@lapuertahostels/payload-types";
+import { isEmptyRichText } from "~/common/rich-text";
 
 type OverlayTitleType = NonNullable<
   (NonNullable<Page["hero"]>[number] & {
@@ -33,6 +34,10 @@ export function OverlayTitle({
   onMouseEnter,
   onMouseLeave,
 }: OverlayTitleProps) {
+  const supportingContent = supportingText as unknown as
+    | RichTextObject
+    | undefined;
+  const hasSupportingText = !isEmptyRichText(supportingContent);
   return (
     <>
       <div
@@ -71,14 +76,14 @@ export function OverlayTitle({
           >
             {text as RichTextObject | undefined}
           </RichTextHeading>
-          {supportingText && (
+          {hasSupportingText && (
             <RichTextParagraph
               size="extra-large"
               variant="white"
               textShadow
               className="mt-4 max-md:text-base md:mt-6"
             >
-              {supportingText as unknown as RichTextObject}
+              {supportingContent}
             </RichTextParagraph>
           )}
           {cta?.show && (
@@ -88,7 +93,9 @@ export function OverlayTitle({
               size="large"
               variant={cta.variant || "primary"}
               blackShadow
-              className={cn(supportingText ? "mt-6 md:mt-10" : "mt-4 md:mt-6")}
+              className={cn(
+                hasSupportingText ? "mt-6 md:mt-10" : "mt-4 md:mt-6",
+              )}
             >
               {cta.label}
             </Button>

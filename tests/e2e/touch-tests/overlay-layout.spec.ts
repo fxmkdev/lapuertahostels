@@ -165,15 +165,17 @@ for (const width of widths) {
       gutter,
     );
     await noOverflow(page);
-    await story(page, "blocks-common-overlaytitle--default", width);
-    const simpleHeading = page.getByRole("heading", { level: 2 });
-    await expect(simpleHeading).toBeVisible();
-    await fontsReady(page);
-    const simpleHeadingBox = (await simpleHeading.boundingBox())!;
-    const simpleLinkBox = (await page.getByRole("link").boundingBox())!;
-    expect(
-      simpleLinkBox.y - simpleHeadingBox.y - simpleHeadingBox.height,
-    ).toBeCloseTo(width < 768 ? 16 : 24, 1);
+    for (const id of ["default", "empty-supporting-text"]) {
+      await story(page, `blocks-common-overlaytitle--${id}`, width);
+      const simpleHeading = page.getByRole("heading", { level: 2 });
+      await expect(simpleHeading).toBeVisible();
+      await fontsReady(page);
+      const simpleHeadingBox = (await simpleHeading.boundingBox())!;
+      const simpleLinkBox = (await page.getByRole("link").boundingBox())!;
+      expect(
+        simpleLinkBox.y - simpleHeadingBox.y - simpleHeadingBox.height,
+      ).toBeCloseTo(width < 768 ? 16 : 24, 1);
+    }
   });
 
   test(`hero content fit and stable carousel height at ${width}px`, async ({
