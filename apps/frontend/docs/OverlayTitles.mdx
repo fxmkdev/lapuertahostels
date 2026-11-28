@@ -22,10 +22,11 @@ with multiple slides reserves 64px below content on mobile and 96px on desktop
 for its selectors, including for centered and top-aligned titles.
 
 Every carousel slide occupies the same grid cell, including inactive slides. The
-tallest slide therefore sets a stable height through navigation, font loading,
-and viewport changes. Inactive slides are inert and hidden from assistive
-technology; opacity and visibility transitions retain the crossfade.
-Reduced-motion preferences disable that transition.
+tallest slide therefore sets a stable height during navigation. Font loading and
+viewport changes can reflow the hero; all slides contribute to its new height.
+Inactive slides are inert and hidden from assistive technology; opacity and
+visibility transitions retain the crossfade. Reduced-motion preferences disable
+that transition.
 
 Use the long English, Spanish, and unbroken-text stories under OverlayTitle, the
 Long Titles and Single Long Title slide stories, and the long video and

@@ -18,7 +18,7 @@ const meta = {
   parameters: {
     layout: "fullscreen",
   },
-} satisfies Meta<typeof Image>;
+} satisfies Meta<typeof HeroVideoBlock>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
