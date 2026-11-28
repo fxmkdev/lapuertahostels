@@ -1,4 +1,6 @@
 import { Meta } from "@storybook/addon-docs/blocks";
+import headingBefore from "./images/overlay-titles/heading-before.png";
+import headingAfter from "./images/overlay-titles/heading-after.png";
 
 <Meta title="Blocks/Overlay title layout" />
 
@@ -30,3 +32,36 @@ Long Titles and Single Long Title slide stories, and the long video and
 image-heading stories to inspect wrapping and content growth. Browser coverage
 in the E2E touch suite uses locally served copies of Lato and Playfair Display
 so font loading and geometry checks do not depend on external services.
+
+## Mobile example
+
+The same 45-character heading at 320px, using the production fonts. Before this
+change it extended 51px above and below its 288px hero; it now fits within the
+image with 16px side gutters.
+
+<table>
+  <thead>
+    <tr>
+      <th>Before</th>
+      <th>After</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <img
+          src={headingBefore}
+          alt="Long title clipped above the image and extending below it"
+          width="160"
+        />
+      </td>
+      <td>
+        <img
+          src={headingAfter}
+          alt="The complete long title contained within the hero image"
+          width="160"
+        />
+      </td>
+    </tr>
+  </tbody>
+</table>

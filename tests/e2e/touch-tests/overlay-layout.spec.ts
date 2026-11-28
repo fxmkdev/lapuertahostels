@@ -165,6 +165,15 @@ for (const width of widths) {
       gutter,
     );
     await noOverflow(page);
+    await story(page, "blocks-common-overlaytitle--default", width);
+    const simpleHeading = page.getByRole("heading", { level: 2 });
+    await expect(simpleHeading).toBeVisible();
+    await fontsReady(page);
+    const simpleHeadingBox = (await simpleHeading.boundingBox())!;
+    const simpleLinkBox = (await page.getByRole("link").boundingBox())!;
+    expect(
+      simpleLinkBox.y - simpleHeadingBox.y - simpleHeadingBox.height,
+    ).toBeCloseTo(width < 768 ? 16 : 24, 1);
   });
 
   test(`hero content fit and stable carousel height at ${width}px`, async ({
@@ -201,18 +210,33 @@ for (const width of widths) {
       .click();
     const longHeading = hero.getByRole("heading", { level: 3 });
     await expect(longHeading).toContainText("Descubre experiencias");
-    const heights = await hero.evaluate(async (element) => {
-      const samples: number[] = [];
+    expect(
+      await hero.locator("[inert] a").evaluate((link) => {
+        (link as HTMLElement).focus();
+        return document.activeElement === link;
+      }),
+    ).toBe(false);
+    const frames = await hero.evaluate(async (element) => {
+      const samples: { height: number; opacity: number }[] = [];
       const started = performance.now();
       while (performance.now() - started < 1100) {
-        samples.push(element.getBoundingClientRect().height);
+        samples.push({
+          height: element.getBoundingClientRect().height,
+          opacity: Number(
+            getComputedStyle(element.querySelector('[aria-hidden="false"]')!)
+              .opacity,
+          ),
+        });
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => resolve()),
         );
       }
       return samples;
     });
-    for (const sample of heights) expect(sample).toBeCloseTo(height, 1);
+    for (const frame of frames) expect(frame.height).toBeCloseTo(height, 1);
+    expect(frames.some((frame) => frame.opacity > 0 && frame.opacity < 1)).toBe(
+      true,
+    );
     await contained(
       longHeading.locator(".."),
       hero,
