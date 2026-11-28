@@ -4,9 +4,8 @@ Production publishes a content snapshot after each successful deployment when
 `SNAPSHOT_PUBLISH_ENABLED=true` in the `production-cms` GitHub environment. The
 **Publish Content Snapshot** workflow also refreshes content manually from the
 currently deployed production release tag, using the production CMS image's
-immutable deployed digest. Both paths check that the checked-out orchestration
-commit matches the deployed image's source commit before launching a publisher.
-Neither path passes a production database URI through GitHub.
+immutable deployed digest. Neither path passes a production database URI through
+GitHub.
 
 Preview and staging deployments restore the latest completed snapshot when
 `SNAPSHOT_RESTORE_ENABLED=true` in their respective CMS GitHub environments.
@@ -16,40 +15,28 @@ production deployment or manual refresh.
 ## Manual publishing
 
 Run **Publish Content Snapshot** from the release tag currently deployed to
-production, not `main` or another branch. The `production-cms` GitHub
-environment permits tags, and the workflow rejects branch runs before requesting
-that environment. In GitHub Actions, select the deployed tag under **Use
-workflow from**, or dispatch it through the CLI:
+production. Identify the tag from the last successful production **Deploy** run.
+The `production-cms` GitHub environment permits tags, and branch runs skip the
+publisher job. In GitHub Actions, select the deployed tag under **Use workflow
+from**, or dispatch it through the CLI:
 
 ```sh
 gh workflow run content-snapshot.yml --repo fxmkdev/lapuertahostels --ref <deployed-release-tag>
 ```
 
-Replace `<deployed-release-tag>` with the actual deployed tag. Identify it from
-the last successful production **Deploy** run, then inspect production CMS
-Machines through `flyctl machine list --app lapuertahostels-cms --json`. Their
-`image_ref.labels["org.opencontainers.image.version"]` values record
-`v<version>-<source SHA>`. Confirm the tag's resolved commit matches that SHA;
-the publisher compares this metadata against the checked-out commit, including
-the abbreviated SHA used by existing image builds. Registry tags alone are not
-proof of source provenance because they can be reassigned or alias reused
-images.
+Replace `<deployed-release-tag>` with the actual deployed tag. Selecting the
+correct tag is the operator's responsibility; the workflow does not verify its
+commit against the deployed image. The tag selects the orchestration code, while
+the publisher always uses production's current immutable image digest and
+rejects mixed production images. Publishing shares the production lifecycle lock
+with deployments.
 
-Every production CMS app Machine must have the same immutable image digest and
-valid source metadata matching the selected commit. Missing/invalid metadata,
-different images, or a source mismatch fails before any publisher is launched.
-Select the matching deployed release tag; if the deployment is inconsistent or
-lacks metadata, correct it through the normal release process before retrying.
-The workflow and production deployments share the production lifecycle lock, so
-a queued manual run checks the actual deployed image when it acquires that lock.
 The manual workflow does not require `SNAPSHOT_PUBLISH_ENABLED`; that flag only
 controls automatic publication after production deployment.
 
-This fix must be included in a **new deployed release** before the corrected
-manual workflow can run from that release's tag. Merging the fix into `main`
-does not update the workflow stored at `v1.20.0`, and running that older tag
-still uses its older workflow. Do not move existing tags or relax environment
-protection to bypass this requirement.
+This fix must reach a **new deployed release** before manual publishing can run
+from that release's tag. Merging into `main` does not update the workflow stored
+at `v1.20.0`; existing tags remain unchanged.
 
 ## Storage and credentials
 
@@ -195,15 +182,12 @@ launch/start event alone never counts as a successful publication.
    `false`. Staging and preview retain their existing deployment behavior.
 2. Merge this publishing fix and include it in a new release through the normal
    build/release process. Deploy that release's maintenance-capable CMS image to
-   production with automatic publishing and restoration still disabled. The new
-   deployed release tag must contain both the corrected workflow and its
-   orchestration code; `v1.20.0` cannot gain the fix without moving its tag.
+   production with automatic publishing and restoration still disabled.
 3. Publish the first snapshot manually from that newly deployed release tag.
    Wait for a successful workflow completion and confirm the verified snapshot
-   is available through `latest.json` and passes preflight. A skipped workflow
-   or a worker launch alone does not establish that a snapshot was published.
-   Only after this validation, separately set production
-   `SNAPSHOT_PUBLISH_ENABLED=true` for subsequent production deployments.
+   is available through `latest.json` and passes preflight. Only after this
+   validation, separately set production `SNAPSHOT_PUBLISH_ENABLED=true` for
+   subsequent production deployments.
 4. Configure the staging database allowlist and reader credentials, enable
    staging restoration, and deploy staging. Check existing admin login, frontend
    API authentication, restored content/media and cache freshness.

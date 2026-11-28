@@ -33,26 +33,6 @@ function publisherConfig(source, app) {
     restart: { policy: "no" },
   };
 }
-function verifySourceCommit(machine, commit) {
-  const version =
-    machine.image_ref?.labels?.["org.opencontainers.image.version"];
-  const identity = machine.id ?? machine.name ?? "unknown";
-  assert(
-    typeof version === "string" && version,
-    `Production CMS Machine ${identity} is missing the org.opencontainers.image.version label; deploy a release with source commit metadata before publishing`,
-  );
-  const source = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-([a-f0-9]{7,40})$/.exec(
-    version,
-  )?.[1];
-  assert(
-    source,
-    `Production CMS Machine ${identity} has invalid source commit metadata: ${version}; expected v<version>-<source SHA>`,
-  );
-  assert(
-    commit.startsWith(source),
-    `Checked-out commit ${commit} does not match deployed CMS source commit ${source} on Machine ${identity}; select the currently deployed production release tag`,
-  );
-}
 async function launchPublisher(fly, app, source, name, dir) {
   const config = publisherConfig(source, app);
   const file = join(dir, "machine.json");
@@ -104,19 +84,8 @@ export async function publish(fly) {
   const image = immutableImage(running[0]);
   assert(
     running.every((machine) => immutableImage(machine) === image),
-    "Production CMS Machines have different images; wait for a consistent production release before publishing",
+    "Production CMS Machines have different images",
   );
-  const commit = fly
-    .run("git", ["rev-parse", "--verify", "HEAD^{commit}"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
-    })
-    .trim();
-  assert(
-    /^[a-f0-9]{40}$/.test(commit),
-    "Cannot resolve the checked-out publishing commit",
-  );
-  for (const machine of running) verifySourceCommit(machine, commit);
   const name = publisherName(fly.env);
   const dir = await mkdtemp(join(tmpdir(), "snapshot-machine-"));
   try {

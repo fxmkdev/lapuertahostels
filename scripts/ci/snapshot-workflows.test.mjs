@@ -44,29 +44,11 @@ function script(stepText) {
 const publish = job(manual, "publish");
 const automatic = job(deploy, "snapshot-publish");
 
-test("manual publication rejects branches before requesting production credentials", () => {
-  const guard = job(manual, "validate-ref");
-  assert.match(guard, /permissions: \{\}/);
-  assert.doesNotMatch(guard, /environment:|secrets\./);
-  const run = script(
-    step(guard, "Require the deployed production release tag"),
-  );
-  for (const refType of ["branch", "", "tag"]) {
-    const result = spawnSync("bash", ["-c", run], {
-      env: { ...process.env, GITHUB_REF_TYPE: refType },
-      encoding: "utf8",
-    });
-    assert.equal(result.status, refType === "tag" ? 0 : 1, result.stderr);
-    if (refType !== "tag")
-      assert.match(result.stdout, /::error::.*deployed production release tag/);
-  }
-  assert.match(publish, /needs: validate-ref/);
+test("manual publication only runs on tags and checks out the triggering ref", () => {
   assert.match(publish, /if: github.ref_type == 'tag'/);
   assert.match(publish, /environment: production-cms/);
-  assert.match(
-    publish,
-    /uses: actions\/checkout@v6\s+with:\s+ref: \$\{\{ github.sha \}\}/,
-  );
+  assert.match(publish, /uses: actions\/checkout@/);
+  assert.doesNotMatch(publish, /^\s+ref:/m);
   assert.doesNotMatch(publish, /default_branch|refs\/heads\/main/);
 });
 
@@ -78,7 +60,7 @@ test("automatic publication checks out the resolved deployed SHA only when enabl
   assert.match(resolve, /if: vars.SNAPSHOT_PUBLISH_ENABLED == 'true'/);
   assert.match(
     automatic,
-    /uses: actions\/checkout@v6\s+if: vars.SNAPSHOT_PUBLISH_ENABLED == 'true'\s+with:\s+ref: \$\{\{ steps.source.outputs.sha \}\}/,
+    /uses: actions\/checkout@\S+\s+if: vars.SNAPSHOT_PUBLISH_ENABLED == 'true'\s+with:\s+ref: \$\{\{ steps.source.outputs.sha \}\}/,
   );
   assert.match(
     step(automatic, "Publish using the deployed production image"),
