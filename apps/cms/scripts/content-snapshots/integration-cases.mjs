@@ -101,22 +101,29 @@ export async function corruptArtifact(context) {
   const { snapshotBucket, s3, targetEnv, target, id, manifest } = context;
 
   const artifact = manifest.artifacts.find(({ kind }) => kind === "media");
-  await s3.send(
-    new PutObjectCommand({
-      Bucket: snapshotBucket,
-      Key: artifact.key,
-      Body: "tampered",
-    }),
+  const original = await s3.send(
+    new GetObjectCommand({ Bucket: snapshotBucket, Key: artifact.key }),
   );
-  await assert.rejects(restore(targetEnv, id), /Checksum mismatch/);
-  assert.equal((await target.collection("pages").findOne()).title, "stale");
-  await s3.send(
-    new PutObjectCommand({
-      Bucket: snapshotBucket,
-      Key: artifact.key,
-      Body: "image-bytes",
-    }),
-  );
+  const bytes = await original.Body.transformToByteArray();
+  try {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: snapshotBucket,
+        Key: artifact.key,
+        Body: "tampered",
+      }),
+    );
+    await assert.rejects(restore(targetEnv, id), /Checksum mismatch/);
+    assert.equal((await target.collection("pages").findOne()).title, "stale");
+  } finally {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: snapshotBucket,
+        Key: artifact.key,
+        Body: bytes,
+      }),
+    );
+  }
 }
 
 export async function incompatibleMigration(context) {
@@ -226,6 +233,11 @@ export async function applyPendingMigration(context) {
         ...targetEnv,
         SNAPSHOT_ID: id,
         PAYLOAD_SECRET: "local-snapshot-test-secret",
+        MEDIA_PUBLIC_BASE_URL:
+          targetEnv.MEDIA_STORAGE_ENDPOINT +
+          "/" +
+          targetEnv.MEDIA_STORAGE_BUCKET,
+        RESEND_API_KEY: "re_local_snapshot_test",
         NODE_ENV: "production",
         PNPM_CONFIG_ENGINE_STRICT: "false",
         PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
