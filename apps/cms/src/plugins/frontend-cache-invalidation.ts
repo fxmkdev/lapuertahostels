@@ -1,9 +1,19 @@
 import type { Config, Payload, PayloadRequest, Plugin } from "payload";
+import { isDraftSave } from "../common/editorial-drafts";
 
 type Options = { url?: string; secret?: string };
 type TransactionId = number | string;
 type Notify = (payload: Payload, sources: Set<string>) => Promise<void>;
 type ContentChanged = (req: PayloadRequest, source: string) => Promise<void>;
+const invalidators = new WeakMap<Payload, ContentChanged>();
+
+/** Join the normal after-commit invalidation used by editorial writes. */
+export async function invalidateFrontendContent(req: PayloadRequest) {
+  const invalidate = invalidators.get(req.payload);
+  if (!invalidate)
+    throw new Error("Frontend cache invalidation has not been initialized");
+  await invalidate(req, "editorial-draft-migration");
+}
 
 const contentCollections = new Set([
   "pages",
@@ -76,6 +86,7 @@ function appendContentHooks(config: Config, changed: ContentChanged) {
       afterChange: [
         ...(collection.hooks?.afterChange ?? []),
         async ({ req, doc }) => {
+          if (isDraftSave(req, collection.slug)) return doc;
           await changed(req, collection.slug);
           return doc;
         },
@@ -96,6 +107,7 @@ function appendContentHooks(config: Config, changed: ContentChanged) {
       afterChange: [
         ...(global.hooks?.afterChange ?? []),
         async ({ req, doc }) => {
+          if (isDraftSave(req, global.slug)) return doc;
           await changed(req, global.slug);
           return doc;
         },
@@ -137,6 +149,7 @@ export function frontendCacheInvalidationPlugin(options: Options): Plugin {
     const previousOnInit = config.onInit;
     config.onInit = async (payload) => {
       install(payload);
+      invalidators.set(payload, changed);
       if (!options.url || !options.secret) {
         payload.logger.warn(
           "CMS cache invalidation is disabled: configure FRONTEND_CACHE_INVALIDATION_URL and CMS_CACHE_INVALIDATION_SECRET",

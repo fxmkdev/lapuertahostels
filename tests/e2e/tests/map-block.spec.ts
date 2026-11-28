@@ -114,6 +114,7 @@ test("legacy CMS maps become editable locations and retain translations on save"
   );
   const saved = await request.patch(`${url}?locale=en`, {
     data: {
+      _status: "published",
       content: [
         {
           ...map,
@@ -154,7 +155,10 @@ test("legacy CMS maps become editable locations and retain translations on save"
   );
   const savedDoc = (await saved.json()).doc;
   const cleared = await request.patch(`${url}?locale=en`, {
-    data: { content: [{ ...savedDoc.content[0], heading: null }] },
+    data: {
+      _status: "published",
+      content: [{ ...savedDoc.content[0], heading: null }],
+    },
   });
   expect(cleared.ok(), await cleared.text()).toBe(true);
   const reloaded = await request.get(`${url}?locale=en&depth=0`);

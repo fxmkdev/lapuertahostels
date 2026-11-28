@@ -10,6 +10,22 @@ import type {
 } from "payload";
 import { frontendCacheInvalidationPlugin } from "./frontend-cache-invalidation";
 
+test("draft saves do not invalidate caches but unpublishing does", async () => {
+  const { config, payload } = await harness();
+  const hook = config
+    .collections!.find((item) => item.slug === "pages")!
+    .hooks!.afterChange!.at(-1)!;
+  const req = {
+    payload,
+    context: { "editorialDraft:pages": true },
+  } as unknown as PayloadRequest;
+  await hook({ req, doc: { _status: "draft" } } as Parameters<typeof hook>[0]);
+  expect(fetchMock).not.toHaveBeenCalled();
+  req.context["editorialDraft:pages"] = false;
+  await hook({ req, doc: { _status: "draft" } } as Parameters<typeof hook>[0]);
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.resetAllMocks();
