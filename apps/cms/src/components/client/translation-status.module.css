@@ -1,0 +1,64 @@
+.panel {
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m);
+  background: var(--theme-elevation-50);
+}
+
+.heading {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+.help {
+  color: var(--theme-elevation-700);
+  margin: 0;
+}
+.message {
+  font-size: 0.875rem;
+}
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.language {
+  padding: 0.5rem 0.75rem;
+  background: var(--theme-elevation-0);
+  border: 1px solid var(--theme-elevation-300);
+  border-radius: var(--style-radius-s);
+  cursor: pointer;
+  color: var(--theme-text);
+  font: inherit;
+}
+.language[aria-expanded="true"] {
+  outline: 2px solid var(--theme-elevation-600);
+  outline-offset: 2px;
+}
+.language:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.incomplete {
+  border-left: 4px solid var(--theme-warning-500);
+}
+.complete {
+  border-left: 4px solid var(--theme-success-500);
+}
+.missing {
+  margin-bottom: 0;
+  padding-left: 1.25rem;
+}
+.missing button,
+.missing a {
+  font: inherit;
+  color: var(--theme-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+  text-decoration: underline;
+  cursor: pointer;
+  margin: 0;
+}

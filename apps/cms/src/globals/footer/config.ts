@@ -95,14 +95,14 @@ export function footer(): GlobalConfig {
             name: "title",
             label: { en: "Title", es: "Título" },
             admin: {
-              condition: (data) => !!data.footer?.newsletter?.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textareaField({
             name: "description",
             label: { en: "Description", es: "Descripción" },
             admin: {
-              condition: (data) => !!data?.footer?.newsletter?.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textField({
@@ -112,14 +112,14 @@ export function footer(): GlobalConfig {
               es: "Marcador de correo electrónico",
             },
             admin: {
-              condition: (data) => data.footer.newsletter.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textField({
             name: "buttonLabel",
             label: { en: "Button Label", es: "Etiqueta del botón" },
             admin: {
-              condition: (data) => data.footer.newsletter.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
         ],

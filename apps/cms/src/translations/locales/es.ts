@@ -2,6 +2,20 @@ import type { TranslationsObject } from "../types";
 
 export const es: TranslationsObject = {
   cmsPlugin: {
+    translationStatus: {
+      title: "Estado de las traducciones",
+      description:
+        "El idioma actual incluye los cambios sin guardar. Los demás idiomas muestran el contenido guardado. Los campos opcionales se revisan cuando se usan en otro idioma.",
+      complete: "Completo",
+      missing_one: "{{count}} campo sin traducir",
+      missing_other: "{{count}} campos sin traducir",
+      saveFirst: "Guarda para revisar",
+      updating: "Actualizando…",
+      failed: "No se pudieron revisar las traducciones.",
+      retry: "Reintentar",
+      navigationFailed:
+        "No se pudo abrir este campo. Usa su ruta para encontrarlo en el formulario.",
+    },
     admin: {
       groups: { admin: "Administración", content: "Contenido" },
     },

@@ -1,3 +1,4 @@
+import { TranslationStatusPanel as TranslationStatusPanel_8a7f0381163b1cb5e8e792928c7b1a4d } from '../../../../src/components/client/translation-status'
 import { TranslationsFieldLabel as TranslationsFieldLabel_abf5fbe5ff1fe41f9f9530c3622ddd55 } from '../../../../src/components/rsc'
 import { GenerateAltTextButton as GenerateAltTextButton_07c827ba00c5aee0468fd6a5f617dbac } from '../../../../src/components/client'
 import { UsagesField as UsagesField_abf5fbe5ff1fe41f9f9530c3622ddd55 } from '../../../../src/components/rsc'
@@ -32,6 +33,7 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "/src/components/client/translation-status#TranslationStatusPanel": TranslationStatusPanel_8a7f0381163b1cb5e8e792928c7b1a4d,
   "/src/components/rsc#TranslationsFieldLabel": TranslationsFieldLabel_abf5fbe5ff1fe41f9f9530c3622ddd55,
   "/src/components/client#GenerateAltTextButton": GenerateAltTextButton_07c827ba00c5aee0468fd6a5f617dbac,
   "/src/components/rsc#UsagesField": UsagesField_abf5fbe5ff1fe41f9f9530c3622ddd55,
