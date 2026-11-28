@@ -46,6 +46,9 @@ test("snapshot integration consumes only the immutable CMS image and always clea
     snapshot,
     /node --test apps\/cms\/scripts\/content-snapshots\/\*.test.mjs/,
   );
+  assert.match(snapshot, /Verify CMS runtime and media maintenance/);
+  assert.match(snapshot, /media benchmark dry-run/);
+  assert.match(snapshot, /MEDIA_MIGRATION_REPORT=\/tmp\/media-benchmark.json/);
   assert.match(snapshot, /Stop snapshot test services\s+if: always\(\)/);
 });
 test("application E2E retains prerequisites, digests, coverage and typechecking", () => {

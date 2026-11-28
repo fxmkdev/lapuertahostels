@@ -67,7 +67,8 @@ RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
 # Keep command paths stable for Fly release and operator maintenance commands.
-COPY --from=builder /app/pnpm-workspace.yaml ./
+COPY --from=builder /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/.npmrc ./
+COPY --from=builder /app/patches patches
 COPY --from=builder /app/apps/cms/package.json /app/apps/cms/tsconfig.json apps/cms/
 COPY --from=builder /app/apps/cms/src apps/cms/src
 COPY --from=builder /app/apps/cms/scripts apps/cms/scripts

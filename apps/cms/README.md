@@ -173,9 +173,12 @@ static/public assets, and a separate production-only dependency tree for Payload
 CLI and maintenance operations. `pnpm deploy --prod` packages workspace
 libraries with their source and preserves patched production dependencies. The
 image also retains CMS `src/` (including migrations), `scripts/` (including
-snapshot tests), `tsconfig.json`, workspace/package metadata, pnpm, and MongoDB
-database tools. Development dependencies, Next's duplicate builder output, and
-build/package caches stay out of the runtime image.
+snapshot tests), `tsconfig.json`, workspace/package metadata (including the root
+lockfile and patches), pnpm, and MongoDB database tools. The root lockfile also
+pins pnpm's own dependencies; omitting it makes maintenance commands try to
+resolve and write package-manager metadata as the runtime user. Development
+dependencies, Next's duplicate builder output, and build/package caches stay out
+of the runtime image.
 
 The default command and operator paths remain unchanged:
 
@@ -202,3 +205,8 @@ time, and runtime pnpm commands cannot automatically install dependencies.
 Snapshot CI runs the complete `scripts/content-snapshots/*.test.mjs` suite in
 the built image against disposable MongoDB and S3 services. Its integration case
 executes the release CLI, verifying restoration and a real pending migration.
+
+The snapshot job also checks runtime UID/cache permissions and MongoDB tools,
+and runs the media CLI's benchmark against a mounted fixture. This exercises
+Payload's TypeScript loader and Sharp from the production dependency tree and
+verifies that the runtime user can write its maintenance report to `/tmp`.

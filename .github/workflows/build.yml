@@ -492,6 +492,30 @@ jobs:
             --env SNAPSHOT_TEST_MONGODB_URI=mongodb://127.0.0.1:27141 \
             --env SNAPSHOT_TEST_S3_ENDPOINT=http://127.0.0.1:9014 \
             "$SNAPSHOT_TEST_IMAGE" node --test apps/cms/scripts/content-snapshots/*.test.mjs
+      - name: Verify CMS runtime and media maintenance
+        env:
+          CMS_IMAGE: ${{ needs.cms-build-push.outputs.digest }}
+        run: |
+          docker run --rm --network host \
+            --mount "type=bind,src=$PWD/tests/e2e/assets,dst=/fixtures,readonly" \
+            --env DATABASE_URI=mongodb://127.0.0.1:27141/runtime-smoke \
+            --env PAYLOAD_SECRET=local-runtime-smoke-secret \
+            --env RESEND_API_KEY=re_local_runtime_smoke \
+            --env MEDIA_STORAGE_ENDPOINT=http://127.0.0.1:9014 \
+            --env MEDIA_STORAGE_REGION=auto \
+            --env MEDIA_STORAGE_BUCKET=runtime-smoke \
+            --env MEDIA_STORAGE_ACCESS_KEY_ID=snapshot-test \
+            --env MEDIA_STORAGE_SECRET_ACCESS_KEY=snapshot-test-password \
+            --env MEDIA_PUBLIC_BASE_URL=http://127.0.0.1:9014/runtime-smoke \
+            --env MEDIA_MIGRATION_REPORT=/tmp/media-benchmark.json \
+            "$CMS_IMAGE" sh -ec '
+              test "$(id -u)" = 1001
+              test -w apps/cms/.next/standalone/apps/cms/.next
+              mongodump --version
+              mongorestore --version
+              pnpm --filter @lapuertahostels/cms media benchmark dry-run /fixtures/logo-puerta-simple.png
+              test -s /tmp/media-benchmark.json
+            '
       - name: Stop snapshot test services
         if: always()
         run: docker compose -f tests/snapshots/compose.yml down --volumes
