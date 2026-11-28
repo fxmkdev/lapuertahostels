@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { githubClient } from "./preview-github.mjs";
 
 const day = 24 * 60 * 60 * 1000;
+const previewRetentionDays = 30;
 const environments = ["preview-frontend", "preview-cms"];
 
 function execute(command, args) {
@@ -34,20 +35,12 @@ export function previewApps(apps, prefixes, now = Date.now()) {
 
 export function retentionCandidates(apps) {
   const candidates = new Map();
-  const add = (app, reason) => {
-    if (!candidates.has(app.id)) candidates.set(app.id, []);
-    candidates.get(app.id).push(reason);
-  };
   for (const app of apps) {
-    if (app.age === null) add(app, "no release timestamp");
-    else if (app.age > 4) add(app, "last release over 4 days ago");
+    if (app.age !== null && app.age > previewRetentionDays)
+      candidates.set(app.id, [
+        `last release over ${previewRetentionDays} days ago`,
+      ]);
   }
-  // jq sorts null before numbers. Preserve that behavior, including ties and
-  // the shared six-app limit across frontend and CMS, before unioning rules.
-  const sorted = [...apps].sort(
-    (a, b) => (a.age ?? -Infinity) - (b.age ?? -Infinity),
-  );
-  for (const app of sorted.slice(6)) add(app, "outside six most recent apps");
   return candidates;
 }
 

@@ -91,11 +91,11 @@ share the `fly-preview-lifecycle` concurrency group, so cleanup holds the lock
 before listing apps through the final deletion.
 
 Cleanup only considers app names beginning with the configured frontend or CMS
-preview prefix followed by `-`. It preserves the existing retention rules:
-delete apps with no release timestamp, apps last released more than four days
-ago, and apps outside the six most recent releases across frontend and CMS
-combined. The count is computed before applying the other deletion rules, with
-missing timestamps sorted first, as in the original cleanup.
+preview prefix followed by `-`. It deletes apps whose last release was more than
+30 elapsed days ago, using Fly's `CurrentRelease.CreatedAt` timestamp. Apps at
+exactly 30 days are retained. Age is measured independently for each app and
+deployed revision, regardless of when its PR was created. There is no app-count
+limit. Missing release timestamps do not qualify an app for age-based deletion.
 
 For remaining apps, cleanup reads GitHub deployments in `preview-frontend` and
 `preview-cms`, matching exact HTTPS Fly app origins from deployment status URLs.
@@ -105,7 +105,9 @@ numbers are logged. This supports existing SHA-based app names and multiple
 previews for a PR without a migration. Any open or reopened PR on a reused
 branch keeps the app from PR-based deletion. Missing or conflicting source
 branches, missing PRs, and overlapping prefix configurations also skip PR-based
-deletion. Existing age/count rules still apply to these apps.
+deletion. The 30-day age rule still applies to these apps and to open-PR
+previews. Apps with unknown age are retained unless their PRs are confirmed
+closed.
 
 Deployment and PR lists are paginated. Deployment statuses are fetched in
 GraphQL batches of 50 deployments, with REST pagination for histories exceeding
