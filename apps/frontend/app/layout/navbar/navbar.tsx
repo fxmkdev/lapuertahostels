@@ -28,6 +28,7 @@ export type NavbarProps = {
   publishedLocales: Pick<LocaleConfig, "id" | "displayLabel">[];
   onHeightChanged?: (height: number) => void;
   ref?: Ref<HTMLDivElement>;
+  stickyTopOffset?: number;
 };
 
 const HIDE_NAVBAR_THRESHOLD = 100;
@@ -38,6 +39,7 @@ export function Navbar({
   publishedLocales,
   onHeightChanged,
   ref,
+  stickyTopOffset = 0,
 }: NavbarProps) {
   const { i18n } = useTranslation();
   const [localeSwitcherOpen, setLocaleSwitcherOpen] = useState(false);
@@ -46,7 +48,7 @@ export function Navbar({
   const desktopBookingRef = useRef<HTMLDivElement>(null);
   const scrollDirection = useScrollDirection();
   const scrollY = useScrollY();
-  const isScrolled = useIsScrolled(navbarRef);
+  const isScrolled = useIsScrolled(navbarRef, stickyTopOffset);
   const navbarHidden =
     isScrolled &&
     scrollDirection === "down" &&
@@ -77,7 +79,8 @@ export function Navbar({
     <>
       <Menu
         as="nav"
-        className="pointer-events-none sticky inset-0 z-40"
+        className="pointer-events-none sticky inset-x-0 z-40"
+        style={{ top: stickyTopOffset }}
         ref={mergeRefs(navbarRef, ref)}
         onFocusCapture={(event) => {
           setNavbarFocused(!desktopBookingRef.current?.contains(event.target));
@@ -340,7 +343,10 @@ function useScrollY(): number {
   return scrollY;
 }
 
-function useIsScrolled(ref: RefObject<HTMLDivElement | null>): boolean {
+function useIsScrolled(
+  ref: RefObject<HTMLDivElement | null>,
+  stickyTopOffset: number,
+): boolean {
   const [isScrolled, setIsScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => {
@@ -350,14 +356,15 @@ function useIsScrolled(ref: RefObject<HTMLDivElement | null>): boolean {
       const THRESHOLD_IN_PX = 1;
       setIsScrolled(
         window.scrollY > THRESHOLD_IN_PX &&
-          Math.abs(window.scrollY - ref.current.offsetTop) <= THRESHOLD_IN_PX,
+          Math.abs(window.scrollY + stickyTopOffset - ref.current.offsetTop) <=
+            THRESHOLD_IN_PX,
       );
     };
 
     onScroll();
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
-  }, [ref]);
+  }, [ref, stickyTopOffset]);
 
   return isScrolled;
 }
