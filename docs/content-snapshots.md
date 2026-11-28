@@ -3,13 +3,40 @@
 Production publishes a content snapshot after each successful deployment when
 `SNAPSHOT_PUBLISH_ENABLED=true` in the `production-cms` GitHub environment. The
 **Publish Content Snapshot** workflow also refreshes content manually from the
-default branch, using the currently deployed production CMS image. Neither path
-passes a production database URI through GitHub.
+currently deployed production release tag, using the production CMS image's
+immutable deployed digest. Neither path passes a production database URI through
+GitHub.
 
 Preview and staging deployments restore the latest completed snapshot when
 `SNAPSHOT_RESTORE_ENABLED=true` in their respective CMS GitHub environments.
 Both flags are disabled when absent. CMS edits after publishing wait for another
 production deployment or manual refresh.
+
+## Manual publishing
+
+Run **Publish Content Snapshot** from the release tag currently deployed to
+production. Identify the tag from the last successful production **Deploy** run.
+The `production-cms` GitHub environment permits tags, and branch runs skip the
+publisher job. In GitHub Actions, select the deployed tag under **Use workflow
+from**, or dispatch it through the CLI:
+
+```sh
+gh workflow run content-snapshot.yml --repo fxmkdev/lapuertahostels --ref <deployed-release-tag>
+```
+
+Replace `<deployed-release-tag>` with the actual deployed tag. Selecting the
+correct tag is the operator's responsibility; the workflow does not verify its
+commit against the deployed image. The tag selects the orchestration code, while
+the publisher always uses production's current immutable image digest and
+rejects mixed production images. Publishing shares the production lifecycle lock
+with deployments.
+
+The manual workflow does not require `SNAPSHOT_PUBLISH_ENABLED`; that flag only
+controls automatic publication after production deployment.
+
+This fix must reach a **new deployed release** before manual publishing can run
+from that release's tag. Merging into `main` does not update the workflow stored
+at `v1.20.0`; existing tags remain unchanged.
 
 ## Storage and credentials
 
@@ -153,13 +180,18 @@ launch/start event alone never counts as a successful publication.
 
 1. Provision the bucket and scoped credentials with both enable flags absent or
    `false`. Staging and preview retain their existing deployment behavior.
-2. Merge and deploy the maintenance-capable CMS image to production. Publish the
-   first snapshot manually; confirm preflight succeeds. Set production
-   `SNAPSHOT_PUBLISH_ENABLED=true` for subsequent production deployments.
-3. Configure the staging database allowlist and reader credentials, enable
+2. Merge this publishing fix and include it in a new release through the normal
+   build/release process. Deploy that release's maintenance-capable CMS image to
+   production with automatic publishing and restoration still disabled.
+3. Publish the first snapshot manually from that newly deployed release tag.
+   Wait for a successful workflow completion and confirm the verified snapshot
+   is available through `latest.json` and passes preflight. Only after this
+   validation, separately set production `SNAPSHOT_PUBLISH_ENABLED=true` for
+   subsequent production deployments.
+4. Configure the staging database allowlist and reader credentials, enable
    staging restoration, and deploy staging. Check existing admin login, frontend
    API authentication, restored content/media and cache freshness.
-4. Enable preview restoration only after staging validation. Confirm all
+5. Enable preview restoration only after staging validation. Confirm all
    existing previews pause, resume and invalidate their caches together.
 
 Use a snapshot published with the corrected `mediacategories` collection
