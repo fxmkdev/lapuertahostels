@@ -11,7 +11,9 @@ import type { GlobalConfig } from "payload";
 import { socialPlatformOptions } from "./social-platforms";
 import type { SocialPlatformRowLabelProps } from "./social-platform-row-label";
 
-export function footer(): GlobalConfig {
+import { livePreviewAdmin, livePreviewBridge } from "../../common/live-preview";
+
+export function footer(livePreviewBaseUrl?: string): GlobalConfig {
   return {
     slug: "footer",
     label: {
@@ -22,6 +24,15 @@ export function footer(): GlobalConfig {
       update: canManageContent,
     },
     admin: {
+      components: {
+        elements: {
+          beforeDocumentControls: livePreviewBridge(livePreviewBaseUrl),
+        },
+      },
+      ...livePreviewAdmin(livePreviewBaseUrl, () => ({
+        pathname: "/",
+        documentPath: "globals/footer",
+      })),
       group: contentGroup,
     },
     fields: [
@@ -95,14 +106,14 @@ export function footer(): GlobalConfig {
             name: "title",
             label: { en: "Title", es: "Título" },
             admin: {
-              condition: (data) => !!data.footer?.newsletter?.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textareaField({
             name: "description",
             label: { en: "Description", es: "Descripción" },
             admin: {
-              condition: (data) => !!data?.footer?.newsletter?.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textField({
@@ -112,14 +123,14 @@ export function footer(): GlobalConfig {
               es: "Marcador de correo electrónico",
             },
             admin: {
-              condition: (data) => data.footer.newsletter.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
           textField({
             name: "buttonLabel",
             label: { en: "Button Label", es: "Etiqueta del botón" },
             admin: {
-              condition: (data) => data.footer.newsletter.show,
+              condition: (_, siblingData) => !!siblingData?.show,
             },
           }),
         ],
