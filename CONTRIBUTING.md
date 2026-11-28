@@ -23,6 +23,12 @@ and dependency build approvals live in `pnpm-workspace.yaml`. Keep all workspace
 in Docker builds. See the [pnpm 12 verification report](docs/pnpm-12-upgrade.md)
 for migration details and measured install times.
 
+## Dependency Upgrades
+
+Dependency upgrades are handled outside Renovate. Keep Renovate disabled via
+`"enabled": false` in `.github/renovate.json`; its Dependency Dashboard is
+retired.
+
 ## Generated CMS Types
 
 Both generated Payload type files are committed, so frontend builds, Storybook,
