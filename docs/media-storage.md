@@ -205,6 +205,35 @@ desktop/mobile pages for the homepage, Aqua, Azul, and Lost City. Original
 delivery from Tigris was also rehearsed with `MEDIA_USE_DERIVATIVES=false`
 before restoring optimized delivery. CMS startup had no missing-Sharp warning.
 
+## Cutover record (2026-11-28)
+
+Production delivery uses `https://media.lapuertahostels.co` with media editing
+enabled. Production, staging, preview, and E2E use separate Tigris buckets.
+All 265 production source objects were copied and SHA-256 verified. Final
+production verification covered 211 media records and preserved existing fields
+across all 16 collections. The previously pending display-dimensions migration
+updated 90 JPEG dimension pairs without changing timestamps or other fields.
+
+Before upload smoke tests, production held 574,595,658 original/legacy bytes in
+299 objects and 489,140,560 derivative bytes in 4,167 objects. Thirty-four legacy
+thumbnails were already missing from AWS and were reconstructed from unchanged
+originals at their recorded keys and dimensions. Repeated backfill generated
+zero outputs. Final verification peaked at 455,392 KiB RSS (445 MiB).
+
+Preview verification covered all 91 media records, preserved existing fields
+across 18 collections, and generated zero outputs on repeat. Its 11 missing
+legacy thumbnails were repaired in the same way as staging. Private database
+backups for all three environments were restored to isolated scratch databases
+and compared by document checksum, including IDs and relationships.
+
+Production desktop/mobile browsing, social JPEG delivery, immutable cache
+headers, stored derivative checksums, and video playback/range requests were
+verified through the public media domain. Browser requests contained no
+ImageKit or AWS S3 hosts. Retain the old services and credentials through
+**2026-12-12**, then follow the retirement checklist below. After editing resumes,
+use Tigris with original-file delivery for operational rollback; restoring the
+old database would discard newly edited content.
+
 ## Final retirement checklist
 
 After the rollback window, verify the final release, backups/restores, media
