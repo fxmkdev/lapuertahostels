@@ -72,7 +72,13 @@ export async function initializeEditorialDrafts(
       document._status = "published";
       initialized++;
     }
-    const history = await payload.db.countGlobalVersions({ global, req });
+    const history = await payload.db.countGlobalVersions({
+      global,
+      req,
+      // An explicit predicate uses countDocuments; MongoDB forbids estimated
+      // counts inside the migration transaction. Every native version has an ID.
+      where: { id: { exists: true } },
+    });
     if (history.totalDocs === 0) {
       const config = payload.globals.config.find(
         (item) => item.slug === global,

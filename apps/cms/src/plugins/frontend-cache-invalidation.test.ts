@@ -8,7 +8,46 @@ import type {
   Payload,
   PayloadRequest,
 } from "payload";
-import { frontendCacheInvalidationPlugin } from "./frontend-cache-invalidation";
+import {
+  frontendCacheInvalidationPlugin,
+  invalidateFrontendContent,
+} from "./frontend-cache-invalidation";
+
+test("migration invalidation works without onInit and waits for transaction commit", async () => {
+  const bootstrap = vi.fn();
+  const payload = {
+    db: {
+      commitTransaction: vi.fn().mockResolvedValue(undefined),
+      rollbackTransaction: vi.fn().mockResolvedValue(undefined),
+    },
+    logger: { warn: vi.fn() },
+  } as unknown as Payload;
+  const config = await frontendCacheInvalidationPlugin({
+    url: "https://frontend.example.com/api/invalidate-cms-cache",
+    secret: "migration-secret",
+  })({
+    collections: [],
+    globals: [],
+    db: { init: vi.fn(() => payload.db) },
+    onInit: bootstrap,
+  } as unknown as Config);
+  config.db.init({ payload });
+  await invalidateFrontendContent({
+    payload,
+    transactionID: "migration",
+  } as PayloadRequest);
+  expect(bootstrap).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+  await payload.db.commitTransaction("migration");
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    "https://frontend.example.com/api/invalidate-cms-cache",
+    expect.objectContaining({
+      headers: { Authorization: "Bearer migration-secret" },
+    }),
+  );
+  await payload.db.commitTransaction("migration");
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
 
 test("draft saves do not invalidate caches but unpublishing does", async () => {
   const { config, payload } = await harness();

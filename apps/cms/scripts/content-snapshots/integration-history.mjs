@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { preflight, publish, restore } from "./snapshot.mjs";
 import { storage } from "./storage.mjs";
 
-export async function assertMigrationHistory(db, source, pendingMigration) {
+export async function assertMigrationHistory(
+  db,
+  source,
+  pendingMigrations = [],
+) {
   assert.deepEqual(
     await db
       .collection("payload-migrations")
-      .find(pendingMigration ? { name: { $ne: pendingMigration } } : {})
+      .find(
+        pendingMigrations.length ? { name: { $nin: pendingMigrations } } : {},
+      )
       .sort({ _id: 1 })
       .toArray(),
     await source
