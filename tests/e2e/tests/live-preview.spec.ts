@@ -262,17 +262,23 @@ test.beforeAll(async () => {
 for (const target of ["banner", "footer", "common"] as const) {
   test(`cookie-authenticated ${target} preview updates iframe and popup without saving`, async ({
     browser,
+    request,
   }) => {
     test.setTimeout(120_000);
     const cmsOrigin = new URL(process.env.CMS_BASE_URL!).origin;
-    const banner =
+    const bannerResponse =
       target === "banner"
-        ? await create("banners", {
-            _status: "draft",
-            message: "Saved unassigned banner",
-            cta: { show: false },
+        ? await request.post(`${cmsOrigin}/api/banners?draft=true&locale=en`, {
+            data: {
+              _status: "draft",
+              message: "Saved unassigned banner",
+              cta: { show: false },
+            },
           })
         : null;
+    if (bannerResponse)
+      expect(bannerResponse.ok(), await bannerResponse.text()).toBe(true);
+    const banner = bannerResponse ? (await bannerResponse.json()).doc : null;
     const documentPath = banner ? `banners/${banner.id}` : `globals/${target}`;
     if (target === "footer") {
       await updateGlobal(
@@ -297,6 +303,17 @@ for (const target of ["banner", "footer", "common"] as const) {
       );
     }
     const saved = await get(`${documentPath}?locale=en&depth=0`);
+    if (banner) {
+      const directPreview = await request.get(
+        `${getPreviewOrigin()}/en?preview=banners/${banner.id}&skipcache=true`,
+        { headers: { Authorization: "", Cookie: "" } },
+      );
+      expect(directPreview.status()).toBe(200);
+      expect(directPreview.headers()["cache-control"]).toContain("no-store");
+      expect(await directPreview.text()).not.toContain(
+        "Saved unassigned banner",
+      );
+    }
     const context = await createCookieContext(browser, cmsOrigin);
     try {
       const page = await context.newPage();

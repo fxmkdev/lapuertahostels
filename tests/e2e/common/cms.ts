@@ -457,6 +457,7 @@ export async function ensurePreviewHomepages() {
       await db.collection<BrandSeedDocument>("brands").updateOne(
         { _id: id },
         {
+          $set: { _status: "published" },
           $setOnInsert: {
             id,
             name: id === "puerta" ? "La Puerta Hostels" : id,
@@ -473,6 +474,7 @@ export async function ensurePreviewHomepages() {
       await db.collection("pages").updateOne(
         { "pathname.en": pathname },
         {
+          $set: { _status: "published" },
           $setOnInsert: {
             brand: id,
             pathname: localizeForAllLocales(pathname),

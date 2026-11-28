@@ -27,6 +27,13 @@ export async function verifyBrandContexts(
       await page
         .locator('input[name="live-preview-width"]')
         .fill(String(width));
+      // Payload uses the measured opposite axis when changing a dimension.
+      // Wait for its ResizeObserver before changing height, so it keeps this width.
+      await expect
+        .poll(() =>
+          preview.locator("[data-preview-content]").evaluate(() => innerWidth),
+        )
+        .toBe(width);
       await page.locator('input[name="live-preview-height"]').fill("735");
       await expect
         .poll(() =>
