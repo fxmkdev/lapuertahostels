@@ -4,6 +4,7 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { MongoClient } from "mongodb";
 import {
+  assertMigrationsCompatible,
   isContentCollection,
   required,
   preserved,
@@ -121,10 +122,7 @@ export async function publish(env, tool = mongoTool) {
     const source = await sourceState(db);
     const manifest = await createManifest(env, db, source);
     const migrations = await availableMigrations();
-    assert(
-      source.migrations.every((name) => migrations.includes(name)),
-      "Production migrations are incompatible with this image",
-    );
+    assertMigrationsCompatible(source.migrations, migrations, "Production");
     await temporary(async (dir) => {
       manifest.artifacts.push(
         await archiveDatabase(env, db, source, store, manifest, dir, tool),

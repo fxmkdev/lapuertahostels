@@ -34,9 +34,11 @@ with deployments.
 The manual workflow does not require `SNAPSHOT_PUBLISH_ENABLED`; that flag only
 controls automatic publication after production deployment.
 
-This fix must reach a **new deployed release** before manual publishing can run
-from that release's tag. Merging into `main` does not update the workflow stored
-at `v1.20.0`; existing tags remain unchanged.
+The historical migration compatibility fix must reach a **new deployed release**
+before retrying publication from that release's tag. Merging into `main` or
+retrying `v1.21.0` does not update the publisher in production's deployed image;
+existing tags remain unchanged. The new production image must contain the
+reviewed catalog and shared compatibility check.
 
 ## Storage and credentials
 
@@ -113,9 +115,8 @@ production credentials, need separate storage and access controls.
 ## Restoration and downtime
 
 Preflight pins one snapshot ID and checks every artifact's checksum and
-migration compatibility against the target image. A source migration absent from
-the target image fails preflight, which also prevents restoring newer schemas
-into older branches. No missing-snapshot fallback silently skips restoration.
+migration compatibility against the target image using the policy below. No
+missing-snapshot fallback silently skips restoration.
 
 The deployment then disables autostart/restart and stops the affected CMS
 Machines. Staging has its own deployment lock. All previews share the existing
@@ -139,6 +140,49 @@ frontend invalidates its cache through its existing authenticated endpoint. The
 invalidation secret is evaluated within each frontend Machine and never printed.
 Connection failures and warming HTTP responses are retried; authentication
 failures stop immediately.
+
+## Migration compatibility
+
+Publishing, preflight and restoration share one exact-name check: each applied
+migration must have a shipped migration file or an entry in the image's
+[reviewed retired migration catalog](../apps/cms/scripts/content-snapshots/retired-migrations.mjs).
+Unknown names fail even when their timestamps are old. Newer migrations absent
+from the target image also fail, preventing restoration of newer schemas into
+older branches. There is no date cutoff or general exemption for missing files.
+Publishing rejects incompatible history before export/upload; preflight and
+restoration reject it before target media or database changes. Errors identify
+the incompatible names.
+
+The catalog records previously registered migrations whose implementations were
+retired from this repository. Its evidence comes from these historical changes:
+
+- [2667a19e2](https://github.com/fxmkdev/lapuertahostels/commit/2667a19e23e87ecb7fc295d57499c759dbef4eec)
+  retired four Payload 3, page and media-text migrations.
+- [c156524a6](https://github.com/fxmkdev/lapuertahostels/commit/c156524a6a58cc44fd50ec6e6c7697d2e24d577a)
+  retired six page/text/localization migrations.
+- [be501689b](https://github.com/fxmkdev/lapuertahostels/commit/be501689b6662e2c7ae9a434518278f82ae1cf7f)
+  retired the inline-links migration.
+- [309357e93](https://github.com/fxmkdev/lapuertahostels/commit/309357e93c9f422e1093dd9a84fa813f257844c7)
+  registered the inline-all-texts implementation as
+  `20250412_233818_inline_page_title`;
+  [10fe4db58](https://github.com/fxmkdev/lapuertahostels/commit/10fe4db58a6e08189a50b3cfc3c368b5efbee797)
+  changed its registered name to `20250412_233818_inline_all_texts`. Both exact
+  names are supported because either or both can remain in applied history.
+
+Catalog additions require a reviewed code change with evidence of the exact
+historical registration, implementation and retirement, plus regression
+coverage. Do not add an unknown name merely to unblock a snapshot. Keep the
+catalog outside Payload's runnable migration directory and registry; it supplies
+compatibility evidence, never migration implementations or executable stubs.
+
+The archive preserves the complete source `payload-migrations` collection,
+including duplicate names, IDs, batches, timestamps and other metadata. The
+manifest retains all applied-name occurrences; only development records with
+`batch: -1` are excluded from its compatibility list, and those records remain
+in the archive. Restoration replaces target migration history with the complete
+source history before Payload executes pending shipped migrations. It does not
+deduplicate, rename or delete retired records to satisfy compatibility checks.
+The snapshot format remains version 1.
 
 ## Failure and recovery
 
@@ -185,14 +229,22 @@ launch/start event alone never counts as a successful publication.
    production with automatic publishing and restoration still disabled.
 3. Publish the first snapshot manually from that newly deployed release tag.
    Wait for a successful workflow completion and confirm the verified snapshot
-   is available through `latest.json` and passes preflight. Only after this
-   validation, separately set production `SNAPSHOT_PUBLISH_ENABLED=true` for
-   subsequent production deployments.
+   is available through `latest.json` and passes preflight inside each intended
+   staging/preview target image. Those images must also contain the
+   compatibility fix; older images will still reject retired source history.
+   Only after this validation, separately set production
+   `SNAPSHOT_PUBLISH_ENABLED=true` for subsequent production deployments.
 4. Configure the staging database allowlist and reader credentials, enable
    staging restoration, and deploy staging. Check existing admin login, frontend
    API authentication, restored content/media and cache freshness.
 5. Enable preview restoration only after staging validation. Confirm all
    existing previews pause, resume and invalidate their caches together.
+
+For an existing installation affected by the `v1.21.0` publication failure, ship
+the compatibility fix through the normal release process before retrying the
+manual workflow. Keep existing enable flags unchanged during this fix, and do
+not edit production migration records or bypass compatibility checks. Review and
+deploy production separately; merging this PR does not perform that rollout.
 
 Use a snapshot published with the corrected `mediacategories` collection
 allowlist before enabling restoration. Snapshots produced with the former

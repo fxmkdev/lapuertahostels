@@ -1,4 +1,23 @@
 import assert from "node:assert/strict";
+import { retiredMigrations } from "./retired-migrations.mjs";
+
+export function assertMigrationsCompatible(
+  migrations,
+  availableMigrations,
+  context = "Snapshot",
+) {
+  assert(
+    Array.isArray(migrations) &&
+      Array.from(migrations).every((name) => typeof name === "string"),
+    `${context} migrations must be an array of names`,
+  );
+  const supported = new Set([...availableMigrations, ...retiredMigrations]);
+  const incompatible = migrations.filter((name) => !supported.has(name));
+  assert(
+    incompatible.length === 0,
+    `${context} migrations are incompatible with this image: ${incompatible.join(", ")}`,
+  );
+}
 
 // An allowlist prevents new auth or operational collections from silently
 // becoming part of a snapshot readable by PR deployments.
@@ -89,14 +108,7 @@ function validateCollections(value, availableMigrations) {
     new Set(value.collections).size === value.collections.length,
     "Duplicate collections",
   );
-  assert(
-    Array.isArray(value.migrations) &&
-      value.migrations.every(
-        (name) =>
-          typeof name === "string" && availableMigrations.includes(name),
-      ),
-    "Snapshot migrations are incompatible with this image",
-  );
+  assertMigrationsCompatible(value.migrations, availableMigrations);
 }
 function validateArtifacts(value, id) {
   assert(
