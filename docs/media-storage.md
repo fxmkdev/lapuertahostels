@@ -93,14 +93,17 @@ records the affected item. Source credentials are temporary migration inputs and
 must not remain configured on the finished apps.
 
 Backfill reads originals sequentially from Tigris and preserves document IDs,
-filenames, localized text, relationships, focal metadata, and timestamps.
-Current manifests are skipped after checking the original file checksum, so a
-changed original is detected even when its filename and focal point stay the
-same. Set `MEDIA_REGENERATE_ALL=true` to repair missing derivatives or force
-regeneration. Verification reads one media record at a time, with its derivative
-reads in parallel. It checks originals, derivative hashes, saved focal points,
-the recipe version, and any referenced legacy thumbnails. It fails on missing
-objects or incomplete static-image manifests.
+filenames, localized text, relationships, focal metadata, and timestamps. The
+legacy display-dimensions migration also writes directly through the database
+adapter, preserving timestamps and bypassing upload hooks and the media editing
+lock. Complete any pending bulk metadata preparation separately before the
+normal release command. Current manifests are skipped after checking the
+original file checksum, so a changed original is detected even when its filename
+and focal point stay the same. Set `MEDIA_REGENERATE_ALL=true` to repair missing
+derivatives or force regeneration. Verification reads one media record at a
+time, with its derivative reads in parallel. It checks originals, derivative
+hashes, saved focal points, the recipe version, and any referenced legacy
+thumbnails. It fails on missing objects or incomplete static-image manifests.
 
 `MEDIA_WRITES_PAUSED=true` blocks media create/update/delete operations on the
 CMS, including focal saves. Maintenance backfills use a server-only request

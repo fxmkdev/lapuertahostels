@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Payload } from "payload";
+import type { Payload, PayloadRequest } from "payload";
 import type { Media } from "../../payload-types";
 import { expect, test, vi } from "vitest";
 import {
@@ -17,6 +17,7 @@ function harness() {
       height: 854,
       focalX: 50,
       focalY: 90,
+      updatedAt: "2026-01-02T03:04:05.000Z",
     },
     { id: "done", displayWidth: 400, displayHeight: 300 },
   ] as Media[];
@@ -24,14 +25,20 @@ function harness() {
     docs: [records[page - 1]],
     hasNextPage: page === 1,
   }));
-  const update = vi
-    .fn()
-    .mockImplementation(async ({ id, data }) =>
-      Object.assign(records.find((row) => row.id === id)!, data),
+  const update = vi.fn().mockImplementation(async ({ where, data }) => {
+    const { updatedAt: _, ...dimensions } = data;
+    return Object.assign(
+      records.find((row) => row.id === where.and[0].id.equals)!,
+      dimensions,
     );
+  });
   const loadOriginal = vi.fn().mockImplementation(() => readFile(fixture));
   return {
-    payload: { find, update } as unknown as Payload,
+    payload: {
+      find,
+      db: { updateOne: update },
+      update: vi.fn(),
+    } as unknown as Payload,
     records,
     find,
     update,
@@ -57,7 +64,10 @@ test("backfills old JPEGs across pages without changing focal or raw dimensions"
   expect(h.update.mock.calls[0][0].data).toEqual({
     displayWidth: 854,
     displayHeight: 1280,
+    updatedAt: null,
   });
+  expect(h.records[0].updatedAt).toBe("2026-01-02T03:04:05.000Z");
+  expect(h.payload.update).not.toHaveBeenCalled();
   expect(await migrateDisplayDimensions(h)).toEqual({
     updated: 0,
     skipped: 2,
@@ -99,4 +109,34 @@ test("uses both the optional storage folder and the original filename", () => {
   expect(() => getOriginalObjectKey({ id: "broken" })).toThrow(
     "Missing filename",
   );
+});
+
+test("paused maintenance forwards its transaction without invoking upload hooks", async () => {
+  const h = harness();
+  const req = {
+    context: {},
+    transactionID: "migration-transaction",
+  } as unknown as PayloadRequest;
+  await migrateDisplayDimensions({ ...h, req });
+  expect(h.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      req,
+      where: {
+        and: [
+          { id: { equals: "legacy" } },
+          { updatedAt: { equals: "2026-01-02T03:04:05.000Z" } },
+        ],
+      },
+    }),
+  );
+  expect(h.payload.update).not.toHaveBeenCalled();
+});
+test("concurrent metadata changes fail without publishing stale dimensions", async () => {
+  const h = harness();
+  h.update.mockResolvedValueOnce(null);
+  await expect(migrateDisplayDimensions(h)).rejects.toThrow(
+    "legacy (photo.jpg)",
+  );
+  expect(h.records[0].displayWidth).toBeUndefined();
+  expect(await migrateDisplayDimensions(h)).toMatchObject({ updated: 1 });
 });
