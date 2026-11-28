@@ -1,6 +1,7 @@
 import { useLivePreview } from "@payloadcms/live-preview-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { PreviewNoticeContext } from "./preview-notice";
 import { useEnvironment } from "~/common/environment";
 import {
   createPreviewRequestHandler,
@@ -78,16 +79,25 @@ function LivePreview<T extends Record<string, any>>({
     requestHandler: guard.requestHandler,
   });
 
+  const notice = snapshot.error ? (
+    <div
+      role="alert"
+      className="border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+    >
+      {t(`livePreview.${snapshot.error}`)}
+    </div>
+  ) : null;
+
+  if (path === "globals/footer" || path === "globals/common") {
+    return (
+      <PreviewNoticeContext value={notice}>
+        {children(snapshot.data)}
+      </PreviewNoticeContext>
+    );
+  }
   return (
     <>
-      {snapshot.error && (
-        <div
-          role="alert"
-          className="border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-        >
-          {t(`livePreview.${snapshot.error}`)}
-        </div>
-      )}
+      {notice}
       {children(snapshot.data)}
     </>
   );

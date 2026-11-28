@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { PreviewFrame } from "./preview-frame";
+import { PreviewNoticeContext } from "~/common/preview-notice";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -102,4 +103,22 @@ test("ignores targets outside the pane and cancels pending scrolling on unmount"
   expect(cancel).toHaveBeenCalledWith(42);
   act(() => pending(0));
   expect(pane.scrollTo).not.toHaveBeenCalled();
+});
+
+test("keeps a connection notice between the toolbar and scrolling content", () => {
+  render(
+    <PreviewNoticeContext
+      value={<div role="alert">Check your CMS session</div>}
+    >
+      <PreviewFrame toolbar="Preview controls" headerHeight={80}>
+        <main>Retained content</main>
+      </PreviewFrame>
+    </PreviewNoticeContext>,
+  );
+  const toolbar = screen.getByText("Preview controls");
+  const notice = screen.getByRole("alert").parentElement!;
+  const pane = screen.getByRole("main").parentElement!;
+  expect(toolbar.nextElementSibling).toBe(notice);
+  expect(notice.nextElementSibling).toBe(pane);
+  expect(notice.parentElement).toBe(toolbar.parentElement);
 });

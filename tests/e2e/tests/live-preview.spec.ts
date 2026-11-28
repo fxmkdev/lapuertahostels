@@ -13,6 +13,7 @@ import {
 import {
   getPreviewOrigin,
   verifyBrandContexts,
+  verifyFooterScrollContainment,
   verifyCommonScenarios,
   verifyPreviewPopup,
   restoreCommonTab,
@@ -255,6 +256,23 @@ for (const target of ["banner", "footer", "common"] as const) {
       await expect(preview.locator('script[src="/js/script.js"]')).toHaveCount(
         0,
       );
+      if (target === "footer") {
+        const populationUrl = `${cmsOrigin}/api/globals/footer`;
+        await page.route(populationUrl, (route) =>
+          route.request().method() === "POST"
+            ? route.fulfill({ status: 403, json: { errors: [] } })
+            : route.continue(),
+        );
+        await field.fill("Rejected unsaved footer edit");
+        await expect(preview.getByRole("alert")).toBeVisible();
+        await expect(
+          preview.getByText("Unsaved footer iframe", { exact: true }),
+        ).toBeVisible();
+        await verifyFooterScrollContainment(page, preview);
+        await page.unroute(populationUrl);
+        await field.fill("Unsaved footer iframe");
+        await expect(preview.getByRole("alert")).toHaveCount(0);
+      }
       if (target === "common") await verifyCommonScenarios(page, preview);
       else await verifyBrandContexts(page, preview, target);
       await verifyPreviewPopup(page, field, target);

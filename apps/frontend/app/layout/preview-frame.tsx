@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { PreviewNoticeContext } from "~/common/preview-notice";
 
 export function PreviewFrame({
   toolbar,
@@ -16,6 +17,7 @@ export function PreviewFrame({
   scrollTargetId?: string;
   scrollTargetKey?: string;
 }) {
+  const notice = useContext(PreviewNoticeContext);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
@@ -47,6 +49,7 @@ export function PreviewFrame({
       >
         {toolbar}
       </div>
+      {notice && <div className="shrink-0">{notice}</div>}
       {/* Keep absolute accessibility labels inside the scrolling pane. */}
       <div
         data-preview-content

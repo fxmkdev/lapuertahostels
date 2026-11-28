@@ -11,6 +11,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, vi } from "vitest";
 import { adminResources } from "~/i18n.admin-resources";
 import { OptInLivePreview } from "./live-preview";
+import { PreviewFrame } from "~/layout/preview-frame";
 
 const { environment } = vi.hoisted(() => ({
   environment: {
@@ -112,16 +113,25 @@ export function Subject({
     <StrictMode>
       <I18nextProvider i18n={i18n}>
         <OptInLivePreview path={path} data={data} depth={3}>
-          {(page) => (
-            <main>
-              {page.hero?.map((block) => (
-                <h1 key={block.id}>{block.text}</h1>
-              ))}
-              {page.content?.map((block) => (
-                <p key={block.id}>{block.text}</p>
-              ))}
-            </main>
-          )}
+          {(page) => {
+            const content = (
+              <main>
+                {page.hero?.map((block) => (
+                  <h1 key={block.id}>{block.text}</h1>
+                ))}
+                {page.content?.map((block) => (
+                  <p key={block.id}>{block.text}</p>
+                ))}
+              </main>
+            );
+            return path.startsWith("globals/") ? (
+              <PreviewFrame toolbar="Preview controls" headerHeight={0}>
+                {content}
+              </PreviewFrame>
+            ) : (
+              content
+            );
+          }}
         </OptInLivePreview>
       </I18nextProvider>
     </StrictMode>
