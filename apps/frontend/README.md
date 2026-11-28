@@ -158,9 +158,10 @@ before opening live preview. Its brand selector retains its floating placement.
 
 Footer defaults to Puerta and puts its selector in a full-width top toolbar,
 separate from the page's scrollable area. The toolbar stays visible without
-covering content. Footer scrolls into view on opening and brand changes, with
-space for the navigation. Brand selection preserves the active document and
-locale.
+covering content, including when scrolling beyond the end of a long page. Only
+the content pane scrolls. Footer scrolls into view on opening, brand changes,
+and locale changes, with space for the navigation. Brand selection preserves the
+active document and locale.
 
 Common opens `/:locale/preview/common?preview=globals/common` with Page not
 found and Server error scenarios. It shares Footer's toolbar/scrolling layout.

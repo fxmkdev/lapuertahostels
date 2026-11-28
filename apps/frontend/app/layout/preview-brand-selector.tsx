@@ -1,5 +1,4 @@
 import type { Brand } from "@lapuertahostels/payload-types";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { getPreviewBrandHref } from "~/common/shared-preview";
@@ -10,25 +9,16 @@ export function PreviewBrandSelector({
   locale,
   adminLocale,
   footer,
-  headerHeight = 0,
 }: {
   brand: Brand;
   allBrands: Brand[];
   locale: string;
   adminLocale: string;
   footer: boolean;
-  headerHeight?: number;
 }) {
   const { t } = useTranslation("admin", { lng: adminLocale });
   const location = useLocation();
   const navigate = useNavigate();
-  useEffect(() => {
-    if (!footer) return;
-    const frame = requestAnimationFrame(() =>
-      document.getElementById("site-footer")?.scrollIntoView(),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [brand.id, footer, headerHeight]);
   return (
     <aside
       className={

@@ -2,7 +2,13 @@ import { test, expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { createId } from "@paralleldrive/cuid2";
 import { paragraph, richTextRoot, text } from "@lapuertahostels/rich-text";
-import { create, createPage, get, ensurePreviewHomepages } from "../common/cms";
+import {
+  create,
+  createPage,
+  get,
+  ensurePreviewHomepages,
+  updateGlobal,
+} from "../common/cms";
 
 import {
   getPreviewOrigin,
@@ -176,6 +182,28 @@ for (const target of ["banner", "footer", "common"] as const) {
           })
         : null;
     const documentPath = banner ? `banners/${banner.id}` : `globals/${target}`;
+    if (target === "footer") {
+      await updateGlobal(
+        "footer",
+        {
+          socialLinks: [
+            {
+              platform: "instagram",
+              link: {
+                linkType: "custom",
+                url: "https://www.instagram.com/example/",
+              },
+            },
+          ],
+          copyright: richTextRoot(
+            ...Array.from({ length: 24 }, () =>
+              paragraph(text("Footer scroll regression content")),
+            ),
+          ),
+        },
+        "en",
+      );
+    }
     const saved = await get(`${documentPath}?locale=en&depth=0`);
     const context = await createCookieContext(browser, cmsOrigin);
     try {
@@ -228,7 +256,7 @@ for (const target of ["banner", "footer", "common"] as const) {
         0,
       );
       if (target === "common") await verifyCommonScenarios(page, preview);
-      else await verifyBrandContexts(preview, target);
+      else await verifyBrandContexts(page, preview, target);
       await verifyPreviewPopup(page, field, target);
       expect(populations.length).toBeGreaterThan(0);
       expect(populations.every(Boolean)).toBe(true);

@@ -11,6 +11,7 @@ export function getPreviewOrigin(
 }
 
 export async function verifyBrandContexts(
+  page: Page,
   preview: FrameLocator,
   target: "banner" | "footer",
 ) {
@@ -18,28 +19,40 @@ export async function verifyBrandContexts(
     name: /Preview brand/,
   });
   await expect(selector).toHaveValue("puerta");
-  for (const brand of ["aqua", "azul", "puerta"]) {
-    if (target === "footer")
-      await preview.getByRole("main").evaluate((element) => {
-        element.style.minHeight = "200vh";
-      });
-    await selector.selectOption(brand);
-    await expect(selector).toHaveValue(brand);
-    await expect(preview.locator("#site-footer")).toHaveClass(
-      new RegExp(brand === "puerta" ? "bg-puerta-100" : `bg-${brand}-50`),
-    );
-    await expect(
-      preview.getByText(`Unsaved ${target} iframe`, { exact: true }),
-    ).toBeVisible();
-    if (target === "footer") {
+  const widths = target === "footer" ? [872, 390] : [null];
+  if (target === "footer")
+    await page.setViewportSize({ width: 1800, height: 1100 });
+  for (const width of widths) {
+    if (width) {
+      await page
+        .locator('input[name="live-preview-width"]')
+        .fill(String(width));
+      await page.locator('input[name="live-preview-height"]').fill("735");
       await expect
         .poll(() =>
           preview
             .locator("[data-preview-content]")
-            .evaluate((element) => element.scrollTop),
+            .evaluate(() => ({ width: innerWidth, height: innerHeight })),
         )
-        .toBeGreaterThan(0);
-      await verifyFooterFrame(preview);
+        .toEqual({ width, height: 735 });
+    }
+    for (const brand of ["aqua", "azul", "puerta"]) {
+      if (target === "footer")
+        await preview.getByRole("main").evaluate((element) => {
+          element.style.minHeight = "200vh";
+        });
+      await selector.selectOption(brand);
+      await expect(selector).toHaveValue(brand);
+      await expect(preview.locator("#site-footer")).toHaveClass(
+        new RegExp(brand === "puerta" ? "bg-puerta-100" : `bg-${brand}-50`),
+      );
+      await expect(
+        preview.getByText(`Unsaved ${target} iframe`, { exact: true }),
+      ).toBeVisible();
+      if (target === "footer") {
+        await verifyFooterFrame(preview);
+        await verifyFooterScrollContainment(page, preview);
+      }
     }
   }
 }
@@ -92,7 +105,7 @@ export async function restoreCommonTab(page: Page) {
   await expect(tab).toHaveClass(/--active/);
 }
 
-async function verifyFooterFrame(preview: FrameLocator | Page) {
+export async function verifyFooterFrame(preview: FrameLocator | Page) {
   const toolbar = preview.locator("[data-preview-toolbar]");
   const content = preview.locator("[data-preview-content]");
   await expect(toolbar).toBeInViewport();
@@ -102,6 +115,59 @@ async function verifyFooterFrame(preview: FrameLocator | Page) {
   expect(pane).not.toBeNull();
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(pane!.y + 1);
   await expect(preview.locator("#site-footer")).toBeInViewport();
+  await expect
+    .poll(() =>
+      content.evaluate((element) => {
+        const footer = element.querySelector("#site-footer")!;
+        return Math.abs(
+          footer.getBoundingClientRect().top -
+            element.getBoundingClientRect().top -
+            parseFloat(getComputedStyle(element).scrollPaddingTop),
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+export async function verifyFooterScrollContainment(
+  page: Page,
+  preview: FrameLocator | Page,
+) {
+  const content = preview.locator("[data-preview-content]");
+  // Exercise the production absolute sr-only heading and social labels.
+  await expect(preview.locator("#footer-heading")).toHaveClass("sr-only");
+  await expect(preview.locator("#site-footer a .sr-only")).not.toHaveCount(0);
+  const assertContained = async () => {
+    await expect
+      .poll(() =>
+        content.evaluate(() => ({
+          scrollTop: window.scrollY,
+          excessHeight: Math.max(
+            0,
+            document.documentElement.scrollHeight - innerHeight,
+          ),
+          toolbarTop: Math.abs(
+            document
+              .querySelector("[data-preview-toolbar]")!
+              .getBoundingClientRect().top,
+          ),
+        })),
+      )
+      .toEqual({ scrollTop: 0, excessHeight: 0, toolbarTop: 0 });
+  };
+  await assertContained();
+  await content.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await content.hover({ position: { x: 30, y: 100 } });
+  // Two real wheel events reproduce scrolling past the inner pane's boundary.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.mouse.wheel(0, 2500);
+    // Chromium animates wheel input on the compositor after dispatch returns.
+    await page.waitForTimeout(600);
+    await assertContained();
+  }
+  await expect(preview.locator("[data-preview-toolbar]")).toBeInViewport();
 }
 
 export async function verifyPreviewPopup(
@@ -138,10 +204,23 @@ export async function verifyPreviewPopup(
       popup.getByText("Unsaved common popup", { exact: true }),
     ).toBeVisible();
   }
-  for (const width of [1440, 390]) {
-    await popup.setViewportSize({ width, height: 900 });
+  for (const width of target === "footer" ? [872, 390] : [1440, 390]) {
+    await popup.setViewportSize({
+      width,
+      height: target === "footer" ? 735 : 900,
+    });
     await expect(popup.getByRole("combobox")).toBeVisible();
-    if (target === "footer") await verifyFooterFrame(popup);
+    if (target === "footer") {
+      await popup.getByRole("main").evaluate((element) => {
+        element.style.minHeight = "200vh";
+      });
+      for (const brand of ["aqua", "azul", "puerta"]) {
+        await popup.getByRole("combobox").selectOption(brand);
+        await expect(popup.getByRole("combobox")).toHaveValue(brand);
+        await verifyFooterFrame(popup);
+        await verifyFooterScrollContainment(popup, popup);
+      }
+    }
     expect(
       await popup.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,

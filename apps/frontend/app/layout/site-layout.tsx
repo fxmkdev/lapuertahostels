@@ -49,7 +49,6 @@ export function SiteLayout(props: SiteLayoutProps) {
       locale={props.locale}
       adminLocale={props.adminLocale!}
       footer={footerPreview}
-      headerHeight={headerHeight}
     />
   ) : null;
   const content = (
@@ -58,7 +57,12 @@ export function SiteLayout(props: SiteLayoutProps) {
   return (
     <ThemeProvider themeColor={props.brand.themeColor}>
       {footerPreview ? (
-        <PreviewFrame toolbar={selector} headerHeight={headerHeight}>
+        <PreviewFrame
+          toolbar={selector}
+          headerHeight={headerHeight}
+          scrollTargetId="site-footer"
+          scrollTargetKey={`${props.brand.id}:${props.locale}`}
+        >
           {content}
         </PreviewFrame>
       ) : (
