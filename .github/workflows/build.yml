@@ -511,6 +511,8 @@ jobs:
             "$CMS_IMAGE" sh -ec '
               test "$(id -u)" = 1001
               test -w apps/cms/.next/standalone/apps/cms/.next
+              test ! -w apps/cms/.next/standalone/apps/cms/server.js
+              test ! -w apps/cms/node_modules
               mongodump --version
               mongorestore --version
               pnpm --filter @lapuertahostels/cms media benchmark dry-run /fixtures/logo-puerta-simple.png

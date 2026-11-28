@@ -73,9 +73,13 @@ COPY --from=builder /app/apps/cms/package.json /app/apps/cms/tsconfig.json apps/
 COPY --from=builder /app/apps/cms/src apps/cms/src
 COPY --from=builder /app/apps/cms/scripts apps/cms/scripts
 COPY --from=maintenance /maintenance/node_modules apps/cms/node_modules
-COPY --from=versioned --chown=nextjs:nodejs /app/apps/cms/.next/standalone apps/cms/.next/standalone
+COPY --from=versioned /app/apps/cms/.next/standalone apps/cms/.next/standalone
 COPY --from=builder /app/apps/cms/.next/static apps/cms/.next/standalone/apps/cms/.next/static
 COPY --from=builder /app/apps/cms/public apps/cms/.next/standalone/apps/cms/public
+
+# Preserve the original ownership boundary: only Next's runtime cache parent
+# is writable; server code and dependency trees remain root-owned.
+RUN chown nextjs:nodejs apps/cms/.next/standalone/apps/cms/.next
 
 USER nextjs
 

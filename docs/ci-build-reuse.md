@@ -306,3 +306,82 @@ not cancel the deployment lifecycle.
 The CMS now uses Fly’s standard remote builder after repeated Depot image-export
 failures during the media migration. Frontend builds retain their app-scoped
 Depot cache. Cancellation handling and per-app build concurrency apply to both.
+
+## First-batch performance validation (2026-11-28)
+
+The
+[baseline main Build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46190076987)
+and
+[first changed Build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46194373346)
+provide these hosted-run observations. Queue time is job creation to runner
+start; execution is runner start to job completion. Neither includes downstream
+deployment time. These are individual runs, not a controlled benchmark: builder
+load, registry transfers, and cache state can vary.
+
+| Measurement                        | Baseline                 | First changed run         |
+| ---------------------------------- | ------------------------ | ------------------------- |
+| CMS image-job queue                | 2m 46s                   | 3s                        |
+| CMS image-job execution            | 3m 18s                   | 2m 32s                    |
+| CMS image size reported by Fly     | 583 MB                   | 350 MB                    |
+| CMS dependency installation        | 24.5s                    | 8.4s                      |
+| Automatic install during CMS build | 10.3s / 842 downloads    | None                      |
+| CMS build command                  | 44.9s                    | 28.3s                     |
+| CMS image export                   | 48.1s                    | 26.3s                     |
+| Application E2E job execution      | 5m 25s (combined suites) | 3m 18s (application only) |
+| Application Playwright cases       | 40 passed, 1 skipped     | 40 passed, 1 skipped      |
+| Mobile Playwright cases            | 52 passed                | 52 passed                 |
+
+The first reported CMS image shrank by about 40%; that image job executed 46
+seconds faster. The much shorter queue is a separate observation, not an
+attributed optimization. Application E2E's job was 2m 07s shorter after moving
+mobile and snapshot work out, even though its application test command itself
+took longer (2m 16s versus 2m 04s). Independent jobs pull the CMS image
+separately, so the saved time is not simply the sum of the old serial commands.
+Mobile finished before either app's checks needed to complete.
+
+The first changed image exposed a missing root pnpm lockfile in the release
+maintenance command. Snapshot integration failed, `Build / Result` failed, and
+image promotion plus both deployments were skipped. The subsequent fix retains
+root pnpm metadata and adds a permanent runtime/media smoke check; no workspace
+write permissions were broadened.
+
+The new CMS cache was populated by generated-type verification, then restored by
+CMS checks in the same run: about 240 MB, with all 842 packages reused and zero
+downloads during the frozen install. The old shared cache was about 30 MB;
+baseline CMS verification reused 58 packages and downloaded 784. Cache keys also
+separate frontend, root, E2E, and mobile installations. A mobile command can
+still expand pnpm's verified workspace beyond its initial filtered install; its
+cache is saved only after the job completes. This batch does not change normal
+CI dependency-verification policy.
+
+Local ARM64 checks passed all 162 CI helper tests, all 52 mobile/layout tests,
+CMS lint/formatting, E2E typechecking, and the frontend Docker build. The
+production-only maintenance package passed its snapshot unit tests and a media
+CLI benchmark from a read-only workspace layout. Local Docker's disk initially
+filled; unused build cache was removed with operator approval. A CMS compile
+stalled locally, and local builds were heavily resource constrained. Those wall
+times are not used to predict hosted performance.
+
+The
+[corrected runtime build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46195242822)
+reported 351 MB (about 40% below baseline), with a 3-second queue and 3m 17s
+image-job execution. Its build command took 36.5s without an automatic install;
+production maintenance packaging took 10.7s, and export took 35.3s. Thus the CMS
+image-size improvement reproduced, but the first run's overall CMS build-time
+improvement did not: this corrected cold build was effectively equal to
+baseline.
+
+The follow-up frontend image job took 1m 27s versus 1m 58s on the first changed
+run (baseline: 1m 43s). The requested app version changed between these runs;
+the native-pnpm and build-tool layers were cached. The dependency RUN still
+executed using cached packages. A local frontend rebuild also showed a cached
+dependency RUN after the version argument changed. These observations establish
+cache reuse where the builder retained it, not a general warm-build timing
+guarantee.
+
+The hosted CMS builds rebuilt their base and dependency layers and downloaded
+842 packages again on the follow-up; cross-run CMS layer/Next-cache reuse was
+not established. The cache mounts support persistent BuildKit builders, but
+retention on the currently selected CMS builder remains a limitation. Builder
+selection is unchanged. No controlled cold/source-only/version-only benchmark
+series or queue-time speedup is claimed.
