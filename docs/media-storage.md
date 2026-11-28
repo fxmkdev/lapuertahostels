@@ -205,8 +205,29 @@ before restoring optimized delivery. CMS startup had no missing-Sharp warning.
 ## Final retirement checklist
 
 After the rollback window, verify the final release, backups/restores, media
-checksums, and traffic again. Remove old AWS/ImageKit runtime and CI credentials
-and variables, retire the ImageKit endpoint/subscription, and delete source
-buckets only after confirming the independent backups are complete. Remove
-private temporary credential files after migration. Run derivative cleanup
-separately; it never deletes original media.
+checksums, and traffic again. Then:
+
+- Remove `IMAGEKIT_BASE_URL`, `MEDIA_S3_BUCKET`, and `MEDIA_S3_REGION` from the
+  production, staging, and preview GitHub environments where they remain.
+- Remove repository variables `E2E_TESTS_IMAGEKIT_BASE_URL`,
+  `E2E_TESTS_MEDIA_S3_BUCKET`, `E2E_TESTS_MEDIA_S3_REGION`, and
+  `STORYBOOK_IMAGEKIT_BASE_URL`.
+- Remove repository secrets `IMAGEKIT_PRIVATE_KEY`,
+  `E2E_TESTS_MEDIA_S3_ACCESS_KEY_ID`, `E2E_TESTS_MEDIA_S3_SECRET_ACCESS_KEY`,
+  `PREVIEW_MEDIA_S3_ACCESS_KEY_ID`, and `PREVIEW_MEDIA_S3_SECRET_ACCESS_KEY`.
+  Remove unused `MEDIA_S3_ACCESS_KEY_ID` and `MEDIA_S3_SECRET_ACCESS_KEY` Fly
+  secrets and legacy ImageKit settings from the CMS apps. Retire IAM keys and
+  grants dedicated to these source buckets.
+- Retire the ImageKit endpoint and subscription after confirming current
+  website, social, video, and alt-text requests use Tigris.
+- Retire AWS buckets `lapuertahostels-media`, `lapuertahostels-media-staging`,
+  and `lapuertahostels-media-preview` only after confirming independent
+  object/database backups and their restores. Explicitly select the AWS profile,
+  `eu-west-3` region, and `https://s3.eu-west-3.amazonaws.com` endpoint. Active
+  Tigris buckets share these names; they remain the delivery storage.
+- Run derivative cleanup separately with all writers paused and maintenance jobs
+  stopped. Its retirement tags enforce a further 14-day minimum before
+  unreferenced derivatives can be deleted.
+
+Remove private temporary credential files after migration. Keep checksum,
+restore, and cutover reports in the private backup bucket.
