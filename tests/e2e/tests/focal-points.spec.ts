@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page as BrowserPage } from "@playwright/test";
 import { readImageManifest, type Media } from "@lapuertahostels/payload-types";
 import { readFile } from "node:fs/promises";
-import { MongoClient, ObjectId } from "mongodb";
-import { create, createPage } from "../common/cms";
+import { ObjectId } from "mongodb";
+import { create, createPage, withCmsDatabase } from "../common/cms";
 
 test.setTimeout(90_000);
 
@@ -211,11 +211,7 @@ test("legacy media without focal metadata retains hero alignment", async ({
   request,
 }) => {
   const media = await uploadPhoto(request);
-  const client = new MongoClient(
-    process.env.CMS_DATABASE_URI ?? "mongodb://localhost:27017/website-cms",
-  );
-  try {
-    await client.connect();
+  await withCmsDatabase(async (client) => {
     await client
       .db()
       .collection("media")
@@ -237,9 +233,7 @@ test("legacy media without focal metadata retains hero alignment", async ({
     const image = page.getByTestId("full-image");
     await expect(image).toHaveCSS("object-position", "50% 90%");
     expect(await image.getAttribute("srcset")).not.toContain("xc-");
-  } finally {
-    await client.close();
-  }
+  });
 });
 
 test("EXIF-oriented uploads keep focal subjects in hero, gallery and social crops", async ({

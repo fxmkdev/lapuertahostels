@@ -293,7 +293,7 @@ export async function get(path: string) {
   return fetchCms(path);
 }
 
-async function withCmsDatabase<T>(
+export async function withCmsDatabase<T>(
   callback: (client: MongoClient) => Promise<T>,
 ) {
   const client = new MongoClient(getCmsDatabaseUri());
