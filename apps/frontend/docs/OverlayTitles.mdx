@@ -1,0 +1,68 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import headingBefore from "./images/overlay-titles/heading-before.png";
+import headingAfter from "./images/overlay-titles/heading-after.png";
+
+<Meta title="Blocks/Overlay title layout" />
+
+# Overlay title layout
+
+Slide, video, and image-heading heroes share the same content layout. Text stays
+over the media and contributes to the hero's height. Long copy expands the hero
+rather than overflowing its image.
+
+Below 768px, titles have 16px outer gutters, 36px type with a 1.25 line height
+(40px from 640px), and 16px supporting text. Supporting text has a 16px top gap;
+a CTA has a 24px gap after supporting text or 16px after the title alone.
+Desktop retains 32px gutters and the existing typography and text spacing. All
+five CMS positions align within this padded area.
+
+Slide and video heroes have minimum heights of 480px on mobile and 640px on
+desktop. Image-heading heroes start at 288px and 384px respectively. A carousel
+with multiple slides reserves 64px below content on mobile and 96px on desktop
+for its selectors, including for centered and top-aligned titles.
+
+Every carousel slide occupies the same grid cell, including inactive slides. The
+tallest slide therefore sets a stable height during navigation. Font loading and
+viewport changes can reflow the hero; all slides contribute to its new height.
+Inactive slides are inert and hidden from assistive technology; opacity and
+visibility transitions retain the crossfade. Reduced-motion preferences disable
+that transition.
+
+Use the long English, Spanish, and unbroken-text stories under OverlayTitle, the
+Long Titles and Single Long Title slide stories, and the long video and
+image-heading stories to inspect wrapping and content growth. Browser coverage
+in the E2E touch suite uses locally served copies of Lato and Playfair Display
+so font loading and geometry checks do not depend on external services.
+
+## Mobile example
+
+The same 45-character heading at 320px, using the production fonts. Before this
+change it extended 51px above and below its 288px hero; it now fits within the
+image with 16px side gutters.
+
+<table>
+  <thead>
+    <tr>
+      <th>Before</th>
+      <th>After</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <img
+          src={headingBefore}
+          alt="Long title clipped above the image and extending below it"
+          width="160"
+        />
+      </td>
+      <td>
+        <img
+          src={headingAfter}
+          alt="The complete long title contained within the hero image"
+          width="160"
+        />
+      </td>
+    </tr>
+  </tbody>
+</table>

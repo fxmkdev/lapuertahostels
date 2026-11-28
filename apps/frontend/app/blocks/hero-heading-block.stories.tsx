@@ -10,7 +10,7 @@ const meta = {
   parameters: {
     layout: "fullscreen",
   },
-} satisfies Meta<typeof Image>;
+} satisfies Meta<typeof HeroHeadingBlock>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -27,4 +27,15 @@ export const WithImage: Story = {
     ...Default.args,
     image: media("IMG_6591.jpg"),
   },
+};
+
+export const LongHeading: Story = {
+  args: {
+    ...WithImage.args,
+    heading: "Discover the beauty of the Colombian Caribbean",
+  },
+};
+
+export const WithoutHeading: Story = {
+  args: { ...WithImage.args, heading: undefined },
 };

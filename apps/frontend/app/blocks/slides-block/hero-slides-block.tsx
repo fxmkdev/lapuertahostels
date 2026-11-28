@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TouchEvent } from "react";
 import { cn } from "../../common/cn";
 import { SlideImage } from "./slide-image";
-import { Transition } from "@headlessui/react";
 import { OverlayTitle } from "../common/overlay-title";
 import { useEnvironment } from "~/common/environment";
 import { useSwipeable } from "react-swipeable";
@@ -57,10 +56,10 @@ export function HeroSlidesBlock({
     <div
       {...swipeHandlers}
       className={cn(
-        "bg-puerta-100 relative h-[30rem] focus:outline-hidden md:h-[40rem]",
+        "bg-puerta-100 relative isolate grid min-h-[30rem] focus:outline-hidden md:min-h-[40rem]",
         slides &&
           slides.length > 1 &&
-          "[--overlay-bottom:4rem] md:[--overlay-bottom:2rem]",
+          "[--overlay-bottom:4rem] md:[--overlay-bottom:6rem]",
       )}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") goToPrevious();
@@ -73,7 +72,7 @@ export function HeroSlidesBlock({
       {slides && slides.length > 1 && (
         <>
           <div
-            className="absolute bottom-10 hidden w-full justify-center md:flex"
+            className="absolute bottom-10 z-20 hidden w-full justify-center md:flex"
             {...pauseIntervalHandlers}
           >
             {slides.map((_, i) => (
@@ -97,7 +96,7 @@ export function HeroSlidesBlock({
             ))}
           </div>
           <div
-            className="absolute bottom-0 z-10 flex w-full overflow-x-auto md:hidden"
+            className="absolute bottom-0 z-20 flex w-full overflow-x-auto md:hidden"
             onTouchStartCapture={handleSelectorTouch}
             onTouchMoveCapture={handleSelectorTouch}
             {...pauseIntervalHandlers}
@@ -126,27 +125,29 @@ export function HeroSlidesBlock({
       )}
       {slides?.map((slide, i) => {
         return (
-          <Transition
+          // Hidden slides stay in the grid so the tallest content sets a stable
+          // hero height, including after fonts load or the viewport changes.
+          <div
             key={i}
-            as="div"
-            className="absolute top-0 h-full w-full transform-gpu"
-            show={i === slideIndex}
-            unmount={false}
-            enter="transition-opacity duration-1000"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="transition-opacity duration-1000"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
+            className={cn(
+              "relative col-start-1 row-start-1 grid min-w-0 transform-gpu transition-[opacity,visibility] duration-1000 motion-reduce:transition-none",
+              i === slideIndex
+                ? "visible z-10 opacity-100"
+                : "invisible z-0 opacity-0",
+            )}
+            inert={i !== slideIndex}
+            aria-hidden={i !== slideIndex}
           >
-            {/* A 4:3 source must cover the 30rem / 40rem hero height too. */}
-            <SlideImage
-              sizes="(min-width: 48rem) max(100vw, 53.334rem), max(100vw, 40rem)"
-              media={slide.image}
-              withPreview={i === 0}
-              alignment={slide.imageAlignment ?? "center"}
-              onLoadingFinished={i === 0 ? () => setIsReady(true) : undefined}
-            />
+            <div className="absolute inset-0">
+              {/* A 4:3 source must cover the hero's minimum height too. */}
+              <SlideImage
+                sizes="(min-width: 48rem) max(100vw, 53.334rem), max(100vw, 40rem)"
+                media={slide.image}
+                withPreview={i === 0}
+                alignment={slide.imageAlignment ?? "center"}
+                onLoadingFinished={i === 0 ? () => setIsReady(true) : undefined}
+              />
+            </div>
             {slide.overlayTitle?.show && (
               <OverlayTitle
                 headingLevel={3}
@@ -154,7 +155,7 @@ export function HeroSlidesBlock({
                 {...pauseIntervalHandlers}
               />
             )}
-          </Transition>
+          </div>
         );
       })}
     </div>

@@ -4,6 +4,10 @@ import type { HeroSlidesBlockProps } from "./hero-slides-block";
 import { HeroSlidesBlock } from "./hero-slides-block";
 import { callToAction, media } from "~/common/cms-data.builders";
 import { paragraph, richTextRoot, text } from "@lapuertahostels/rich-text";
+import {
+  longEnglishOverlay,
+  longSpanishOverlay,
+} from "../common/overlay-title.fixtures";
 
 const meta = {
   title: "blocks/Hero Slides Block",
@@ -94,4 +98,49 @@ export const ManySlides: Story = {
       id: `slide-${index}`,
     })),
   },
+};
+
+export const LongTitles: Story = {
+  args: {
+    ...Default.args,
+    autoplayIntervalInSeconds: 3600,
+    slides: [
+      Default.args!.slides![0],
+      {
+        image: media("david-hertle-3YCkAhD--Ic-unsplash.jpg"),
+        overlayTitle: {
+          show: true,
+          ...longSpanishOverlay,
+          position: "bottom-right",
+        },
+      },
+    ],
+  },
+};
+
+export const SingleLongTitle: Story = {
+  args: {
+    ...Default.args,
+    slides: [
+      {
+        image: media("david-hertle-3YCkAhD--Ic-unsplash.jpg"),
+        overlayTitle: { show: true, ...longEnglishOverlay, position: "center" },
+      },
+    ],
+  },
+};
+
+export const WithoutOverlayTitle: Story = {
+  args: {
+    ...Default.args,
+    autoplayIntervalInSeconds: 3600,
+    slides: Default.args!.slides!.slice(0, 2).map((slide) => ({
+      ...slide,
+      overlayTitle: { show: false },
+    })),
+  },
+};
+
+export const Autoplay: Story = {
+  args: { ...LongTitles.args, autoplayIntervalInSeconds: 2 },
 };
