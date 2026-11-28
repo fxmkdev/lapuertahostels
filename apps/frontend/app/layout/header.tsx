@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 type HeaderProps = {
   hasSession?: boolean;
+  previewBanner?: boolean;
   brand: Brand;
   allBrands: Brand[];
   publishedLocales: Pick<LocaleConfig, "id" | "displayLabel">[];
@@ -16,6 +17,7 @@ type HeaderProps = {
 } & Pick<NavbarProps, "onHeightChanged">;
 
 export function Header({
+  previewBanner = false,
   brand,
   allBrands,
   publishedLocales,
@@ -48,7 +50,11 @@ export function Header({
         {notice}
       </div>
       {isObject(brand.banner) && (
-        <Banner key={brand.banner.id} {...brand.banner} />
+        <Banner
+          key={brand.banner.id}
+          {...brand.banner}
+          id={previewBanner ? undefined : brand.banner.id}
+        />
       )}
       <Navbar
         brand={brand}
