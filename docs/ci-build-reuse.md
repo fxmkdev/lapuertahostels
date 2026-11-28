@@ -112,10 +112,28 @@ the tested/deployed image pair. The reusable deployment workflow accepts
 optional `frontend_image` and `cms_image` inputs; manual Deploy keeps its
 version-tag fallback and existing interface.
 
-Docs-only changes with warm caches publish per-version image aliases but skip
-app checks, E2E, previews, staging deployment, and preview cleanup. Those
-aliases keep the existing manual Deploy interface usable from the docs-only
-revision. Cold or evicted image caches require app builds/validation.
+Application E2E, mobile Storybook/layout checks, and content-snapshot
+integration run in independent jobs. Mobile checks wait only for CI helper tests
+and change detection; they do not need images, registry access, or CMS
+credentials. Snapshot integration needs the immutable CMS image and its
+prerequisites, but never waits for the frontend image. Application E2E retains
+both immutable images and its existing affected-input/rebuild policy. Browser
+reports are uploaded separately as `playwright-report-application` and
+`playwright-report-mobile`.
+
+Mobile and snapshot checks run on every eligible Build, including docs-only
+changes. This deliberately preserves coverage when image reuse unexpectedly
+misses without making either suite wait for both image decisions. Both are
+required by `Build / Result`, including when application E2E intentionally
+skips. Each job fails explicitly on unsuccessful prerequisites; snapshot
+validation permits an intentional generated-types verification skip. The final
+gate still requires both image jobs, current admission, and every affected app
+check before validated-image promotion or deployment.
+
+Docs-only changes with warm image caches publish per-version image aliases but
+skip app checks, application E2E, previews, staging deployment, and preview
+cleanup. Those aliases keep the existing manual Deploy interface usable from the
+docs-only revision. Cold or evicted image caches require app builds/validation.
 
 Image-preparation job IDs and outputs remain stable; their check names now
 include the reusable workflow's `Prepare image` job. `Build / Result` retains
@@ -131,6 +149,42 @@ The image-preparation job summaries record changes, build/reuse decisions,
 required checks, tags, and resolved digests. To invalidate reuse after changing
 the fingerprint algorithm, increment the schema identifiers in the helpers
 together.
+
+## Dependency and Docker build caches
+
+The shared setup action requires an `installation-scope` matching the job's
+frozen-lockfile install: `root`, `frontend`, `cms`, `e2e`, or `mobile` (frontend
+plus E2E). Store cache keys include that scope, runner OS/architecture, Node
+major, the pinned pnpm version through package manifests, lockfile, workspace
+settings, registry configuration, and patches. There is no cross-scope restore
+fallback: a root-only version job cannot claim an app job's immutable cache key.
+Each scope warms independently; simultaneous first writers install the same
+subset before caching it. Only the pnpm store is cached, not `node_modules`.
+
+Both Docker builders configure `/pnpm/store` for all nested pnpm processes and
+mount that path for dependency installation and dependency-changing commands.
+CMS compilation also mounts the store. After its explicit frozen-lockfile
+installation, the CMS build stage disables pnpm's automatic repair installs;
+aligning the store alone stops duplicate downloads but still invokes an install
+before nested scripts. This setting is confined to the immutable Docker build
+and runtime, leaving normal development and CI dependency verification intact.
+Workspace library source is copied before installation so injected workspace
+packages contain actual source, rather than just manifests. Changing a library
+invalidates that dependency layer; changing only application source does not.
+
+`APP_VERSION` is declared immediately before its use. Frontend versions remain
+bundled during compilation; CMS versions are injected after compilation into the
+standalone package. Version-only changes can reuse dependency/tool layers, and
+CMS compilation itself. A dedicated BuildKit cache mount persists
+`apps/cms/.next/cache`, including Next's filesystem build cache. Reuse depends
+on the selected builder retaining its local cache; this does not transfer cache
+mounts between builders or add a remote cache service. The cache is excluded
+from the runtime image.
+
+The CMS image uses explicit standalone and maintenance files rather than the
+entire builder filesystem. See
+[CMS runtime maintenance](../apps/cms/README.md#docker-runtime-and-maintenance)
+for its supported command surface.
 
 ## Preview cleanup
 

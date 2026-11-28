@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const build = readFileSync(
+  new URL("../../.github/workflows/build.yml", import.meta.url),
+  "utf8",
+);
+const setup = readFileSync(
+  new URL("../../.github/actions/setup/action.yml", import.meta.url),
+  "utf8",
+);
+function job(name) {
+  const match = new RegExp(
+    `^  ${name}:\\n([\\s\\S]*?)(?=^  [\\w-]+:|$(?![\\s\\S]))`,
+    "m",
+  ).exec(build);
+  assert(match, `Missing job ${name}`);
+  return match[1];
+}
+test("mobile checks start without image preparation or registry access", () => {
+  const mobile = job("mobile-checks");
+  assert.match(mobile, /needs: \[ci-tests, detect-changes\]/);
+  assert.match(mobile, /if:.*!cancelled\(\)/);
+  assert.match(mobile, /gate.mjs mobile-prerequisites/);
+  assert.match(
+    mobile,
+    /--filter e2e --filter frontend install --frozen-lockfile/,
+  );
+  assert.match(mobile, /playwright test --config playwright.touch.config.ts/);
+  assert.doesNotMatch(mobile, /build-push|flyctl|secrets\./);
+});
+test("snapshot integration consumes only the immutable CMS image and always cleans up", () => {
+  const snapshot = job("snapshot-integration");
+  assert.match(snapshot, /cms-build-push/);
+  assert.doesNotMatch(
+    snapshot,
+    /frontend-build-push|FRONTEND_IMAGE|pnpm.*install/,
+  );
+  assert.match(snapshot, /gate.mjs snapshot-prerequisites/);
+  assert.match(
+    snapshot,
+    /SNAPSHOT_TEST_IMAGE: \$\{\{ needs.cms-build-push.outputs.digest \}\}/,
+  );
+  assert.match(
+    snapshot,
+    /node --test apps\/cms\/scripts\/content-snapshots\/\*.test.mjs/,
+  );
+  assert.match(snapshot, /Stop snapshot test services\s+if: always\(\)/);
+});
+test("application E2E retains prerequisites, digests, coverage and typechecking", () => {
+  const e2e = job("e2e-tests");
+  assert.match(e2e, /name: Build \/ End-to-End Tests/);
+  assert.match(e2e, /gate.mjs prerequisites/);
+  for (const app of ["frontend", "cms"]) {
+    assert.match(
+      e2e,
+      new RegExp(`needs\\.${app}-build-push\\.outputs\\.digest`),
+    );
+  }
+  assert.match(e2e, /pnpm --filter e2e install --frozen-lockfile/);
+  assert.match(e2e, /pnpm --filter e2e typecheck/);
+  assert.match(e2e, /run: pnpm playwright test\n/);
+  assert.doesNotMatch(
+    e2e,
+    /content-snapshots|playwright.touch|--filter frontend/,
+  );
+  assert.match(e2e, /name: playwright-report-application/);
+  assert.match(job("mobile-checks"), /name: playwright-report-mobile/);
+});
+test("result gate waits for all three suites before promoting validated images", () => {
+  const result = job("ci-result");
+  assert.match(result, /if: always\(\)/);
+  for (const name of ["e2e-tests", "mobile-checks", "snapshot-integration"]) {
+    assert.match(result, new RegExp(`- ${name}\\n`));
+  }
+  assert(
+    result.indexOf("node scripts/ci/gate.mjs") <
+      result.indexOf("node scripts/ci/images.mjs promote"),
+  );
+});
+test("pnpm caches isolate installation scopes and include toolchain and dependency inputs", () => {
+  assert.match(setup, /installation-scope:[\s\S]*required: true/);
+  assert.match(setup, /pnpm store path --silent/);
+  assert.match(
+    setup,
+    /runner.os[\s\S]*runner.arch[\s\S]*env.NODE_VERSION[\s\S]*inputs.installation-scope/,
+  );
+  for (const path of [
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package.json",
+    "patches/**",
+  ]) {
+    assert(setup.includes(`'${path}'`));
+  }
+  assert.doesNotMatch(setup, /restore-keys:|cache: "pnpm"/);
+  for (const [name, scope] of [
+    ["verify-cms-types", "cms"],
+    ["cms-unit-tests", "cms"],
+    ["frontend-unit-tests", "frontend"],
+    ["mobile-checks", "mobile"],
+    ["e2e-tests", "e2e"],
+    ["create-release", "root"],
+  ]) {
+    assert.match(job(name), new RegExp(`installation-scope: ${scope}\\n`));
+  }
+});

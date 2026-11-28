@@ -165,3 +165,40 @@ relationship validation runs in parallel. This avoids a production MongoDB race
 where a concurrent command reaches the server before the first command starts
 the transaction. Pagination is disabled for that read so it does not start a
 parallel count query. Updates already read their existing document first.
+
+## Docker runtime and maintenance
+
+The runtime contains Next's standalone server and traced dependencies, its
+static/public assets, and a separate production-only dependency tree for Payload
+CLI and maintenance operations. `pnpm deploy --prod` packages workspace
+libraries with their source and preserves patched production dependencies. The
+image also retains CMS `src/` (including migrations), `scripts/` (including
+snapshot tests), `tsconfig.json`, workspace/package metadata, pnpm, and MongoDB
+database tools. Development dependencies, Next's duplicate builder output, and
+build/package caches stay out of the runtime image.
+
+The default command and operator paths remain unchanged:
+
+```bash
+# Default startup (also set HOSTNAME=0.0.0.0 and PORT=3001)
+node apps/cms/.next/standalone/apps/cms/server.js
+# Fly release command: optional restore, then real Payload migrations
+node apps/cms/scripts/content-snapshots/cli.mjs release
+# Explicit snapshot commands
+node apps/cms/scripts/content-snapshots/cli.mjs publish
+node apps/cms/scripts/content-snapshots/cli.mjs preflight <snapshot-id>
+# Payload and media maintenance
+pnpm --filter @lapuertahostels/cms payload migrate:status
+pnpm --filter @lapuertahostels/cms media
+```
+
+Run maintenance with the same environment/credentials documented in the
+[content snapshot](../../docs/content-snapshots.md) and
+[media storage](../../docs/media-storage.md) runbooks. The image runs as UID/GID
+1001 (`nextjs:nodejs`); the standalone server's `.next` tree is writable by that
+user and temporary snapshot files use `/tmp`. Dependencies are fixed at build
+time, and runtime pnpm commands cannot automatically install dependencies.
+
+Snapshot CI runs the complete `scripts/content-snapshots/*.test.mjs` suite in
+the built image against disposable MongoDB and S3 services. Its integration case
+executes the release CLI, verifying restoration and a real pending migration.
