@@ -87,7 +87,11 @@ test("mixed sizes and optional content preserve landscape images", async ({
       "without-heading-and-text",
     ]) {
       await story(page, `${blockId}--${variant}`, width);
-      for (const image of await page.getByRole("img").all()) {
+      const images = page.getByRole("img");
+      await expect(images).toHaveCount(
+        variant === "with-different-sizes" ? 3 : 4,
+      );
+      for (const image of await images.all()) {
         await expect(image).toBeVisible();
         const bounds = (await image.boundingBox())!;
         expect(bounds.width / bounds.height).toBeCloseTo(4 / 3, 2);
