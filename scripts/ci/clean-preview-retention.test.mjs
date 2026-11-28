@@ -43,13 +43,13 @@ test("requires both nonempty prefixes, an organization, and valid Fly data", asy
   await assert.rejects(cleanup({ env: { FLY_ORG: "org" } }), /prefixes/);
 });
 
-test("retains the exact four-day boundary and selects missing or older releases", () => {
+test("retains the exact 30-day boundary and selects only known older releases", () => {
   const candidates = retentionCandidates(
     previewApps(
       [
         app("site-preview-new", 0),
-        app("site-preview-boundary", 4),
-        app("cms-preview-old", 4.001),
+        app("site-preview-boundary", 30),
+        app("cms-preview-old", 30.001),
         app("cms-preview-missing", null),
       ],
       prefixes,
@@ -57,24 +57,20 @@ test("retains the exact four-day boundary and selects missing or older releases"
     ),
   );
   assert.deepEqual(
-    [...candidates.keys()],
-    ["cms-preview-old", "cms-preview-missing"],
+    [...candidates],
+    [["cms-preview-old", ["last release over 30 days ago"]]],
   );
 });
 
-test("applies the six-app cap jointly and unions overlapping retention reasons", () => {
-  const raw = Array.from({ length: 8 }, (_, i) =>
+test("retains more than six recent apps across frontend and CMS", () => {
+  const raw = Array.from({ length: 16 }, (_, i) =>
     app(`${i % 2 ? "cms" : "site"}-preview-${i}`, i),
   );
   const candidates = retentionCandidates(previewApps(raw, prefixes, now));
-  assert.deepEqual(
-    [...candidates.keys()],
-    ["cms-preview-5", "site-preview-6", "cms-preview-7"],
-  );
-  assert.equal(candidates.get("site-preview-6").length, 2);
+  assert.equal(candidates.size, 0);
 });
 
-test("preserves null-first sorting and stable ties from the original jq selection", () => {
+test("missing timestamps do not cause other recent apps to be deleted", () => {
   const apps = previewApps(
     [
       app("site-preview-null", null),
@@ -83,8 +79,5 @@ test("preserves null-first sorting and stable ties from the original jq selectio
     prefixes,
     now,
   );
-  assert.deepEqual(
-    [...retentionCandidates(apps).keys()],
-    ["site-preview-null", "cms-preview-5"],
-  );
+  assert.equal(retentionCandidates(apps).size, 0);
 });
