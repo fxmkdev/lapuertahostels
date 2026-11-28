@@ -127,23 +127,7 @@ function createFixture() {
     createdBuckets: [],
   };
 }
-async function seedSource(context) {
-  const { source, page, categories, s3, sourceBucket, pendingMigration } =
-    context;
-  await source.collection("pages").insertOne(page);
-  await source.collection("pages").createIndex({ "title.en": 1 });
-  await source
-    .collection("_pages_versions")
-    .insertOne({ parent: page._id, version: page });
-  await source
-    .collection("globals")
-    .insertOne({ globalType: "settings", siteName: "Production" });
-  await source.collection("mediacategories").insertMany(categories);
-  await source.collection("media").insertOne({
-    filename: "photo.png",
-    imageVariants: { variants: [{ key: "optimized/test.webp" }] },
-    category: categories[0]._id,
-  });
+async function seedMigrationHistory({ source, pendingMigration }) {
   const shipped = (await availableMigrations()).filter(
     (name) => name !== pendingMigration,
   );
@@ -162,6 +146,24 @@ async function seedSource(context) {
     })),
     { name: "development-only-history", batch: -1, metadata: { dev: true } },
   ]);
+}
+async function seedSource(context) {
+  const { source, page, categories, s3, sourceBucket } = context;
+  await source.collection("pages").insertOne(page);
+  await source.collection("pages").createIndex({ "title.en": 1 });
+  await source
+    .collection("_pages_versions")
+    .insertOne({ parent: page._id, version: page });
+  await source
+    .collection("globals")
+    .insertOne({ globalType: "settings", siteName: "Production" });
+  await source.collection("mediacategories").insertMany(categories);
+  await source.collection("media").insertOne({
+    filename: "photo.png",
+    imageVariants: { variants: [{ key: "optimized/test.webp" }] },
+    category: categories[0]._id,
+  });
+  await seedMigrationHistory(context);
   for (const name of [
     "users",
     "api-keys",
