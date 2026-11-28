@@ -2,21 +2,35 @@ name: Publish Content Snapshot
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: fly-production-lifecycle
   queue: max
   cancel-in-progress: false
 
 jobs:
+  validate-ref:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require the deployed production release tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::error::Select the currently deployed production release tag. Branch runs cannot publish content snapshots."
+            exit 1
+          fi
+
   publish:
-    # Never run publisher orchestration checked out from a PR or other branch.
-    if:
-      github.ref == format('refs/heads/{0}',
-      github.event.repository.default_branch)
+    needs: validate-ref
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment: production-cms
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
