@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { createId } from "@paralleldrive/cuid2";
 import { readFile } from "node:fs/promises";
 import { readImageManifest, type Media } from "@lapuertahostels/payload-types";
@@ -12,6 +13,83 @@ test.afterEach(async ({ request }) => {
   for (const path of cleanup.splice(0).reverse())
     await request.delete(cmsUrl(path));
 });
+
+async function saveMediaFile(
+  request: APIRequestContext,
+  file: { name: string; mimeType: string; buffer: Buffer },
+  id?: string,
+) {
+  const response = await request[id ? "patch" : "post"](
+    cmsUrl(id ? `/api/media/${id}` : "/api/media"),
+    {
+      multipart: {
+        file,
+        _payload: JSON.stringify({ alt: "Original-only fixture" }),
+      },
+    },
+  );
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return (await response.json()).doc as Media;
+}
+
+// ICO is copied from the CMS favicon. BMP is an uncompressed 1x1 24-bit image.
+for (const { extension, mimeType } of [
+  { extension: "ico", mimeType: "image/vnd.microsoft.icon" },
+  { extension: "bmp", mimeType: "image/bmp" },
+]) {
+  test(`${extension.toUpperCase()} uploads and replacements use original-file delivery`, async ({
+    request,
+  }) => {
+    const buffer = await readFile(`./assets/original-only.${extension}`);
+    const file = {
+      name: `original-only-${createId()}.${extension}`,
+      mimeType,
+      buffer,
+    };
+    const original = await saveMediaFile(request, file);
+    cleanup.push(`/api/media/${original.id}`);
+
+    async function expectOriginalOnly(saved: Media) {
+      const response = await request.get(cmsUrl(`/api/media/${saved.id}`));
+      expect(response.ok(), await response.text()).toBeTruthy();
+      const persisted = (await response.json()) as Media;
+      for (const media of [saved, persisted]) {
+        expect(media.imageVariants).toBeNull();
+        expect(media.thumbnailURL).toBe(media.url);
+        // Fetch without the suite's authenticated CMS request context.
+        const download = await fetch(media.url!);
+        expect(download.ok).toBeTruthy();
+        expect(Buffer.from(await download.arrayBuffer())).toEqual(buffer);
+      }
+    }
+    await expectOriginalOnly(original);
+
+    const optimized = await saveMediaFile(
+      request,
+      {
+        name: `optimized-${createId()}.jpg`,
+        mimeType: "image/jpeg",
+        buffer: await readFile("./assets/courtyard-orientation-6.jpg"),
+      },
+      original.id,
+    );
+    expect(
+      readImageManifest(optimized.imageVariants)?.variants.length,
+    ).toBeGreaterThan(0);
+    expect(optimized.thumbnailURL).toContain("/optimized/");
+
+    const replaced = await saveMediaFile(
+      request,
+      {
+        ...file,
+        name: `replacement-${createId()}.${extension}`,
+      },
+      original.id,
+    );
+    expect(replaced.id).toBe(original.id);
+    await expectOriginalOnly(replaced);
+  });
+}
 
 test("uploads and replacements preserve originals and publish immutable WebP files", async ({
   page,

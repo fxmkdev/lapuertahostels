@@ -8,6 +8,7 @@ import {
   normalizePoint,
   optimizeImage,
   canOptimizeImage,
+  isOptimizableImageMimeType,
 } from "./optimize";
 import type { MediaStore } from "./storage";
 
@@ -38,12 +39,7 @@ export async function backfillMedia(
   for await (const media of mediaDocuments(payload)) {
     const manifest = readImageManifest(media.imageVariants);
     const point = normalizePoint(media.focalX, media.focalY);
-    const eligible = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/avif",
-    ].includes(media.mimeType ?? "");
+    const eligible = isOptimizableImageMimeType(media.mimeType);
     const current =
       manifest?.recipeVersion === IMAGE_RECIPE_VERSION &&
       manifest.focalX === point.x &&
@@ -128,10 +124,7 @@ export async function verifyMedia(
               throw new Error(`Derivative checksum mismatch: ${variant.key}`);
           }),
         );
-      } else if (
-        media.mimeType?.startsWith("image/") &&
-        media.mimeType !== "image/svg+xml"
-      ) {
+      } else if (isOptimizableImageMimeType(media.mimeType)) {
         const metadata = await sharp(original).metadata();
         if (canOptimizeImage(original, metadata))
           throw new Error(`Missing image variants for ${media.id}`);

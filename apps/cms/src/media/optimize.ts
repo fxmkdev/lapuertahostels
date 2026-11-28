@@ -6,6 +6,19 @@ import type {
 } from "@lapuertahostels/payload-types";
 
 export const IMAGE_RECIPE_VERSION = 1;
+
+/** Formats handled by our derivative recipes; other uploads stay original-only. */
+export function isOptimizableImageMimeType(mimeType?: string | null) {
+  return [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+    "image/heif",
+    "image/heic",
+  ].includes(mimeType ?? "");
+}
+
 export const checksum = (data: Buffer) =>
   createHash("sha256").update(data).digest("hex");
 export type Point = { x: number; y: number };
