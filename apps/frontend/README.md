@@ -34,6 +34,14 @@ MongoDB. Run them from the repository root with
 They cover mobile dimensions, overflow, controls, forms, and desktop geometry.
 Playwright retains screenshots and measured bounds in its test results.
 
+## Text columns with images
+
+Text Columns with Images uses 4:3 landscape crops to keep each item's heading,
+description, and call to action closer to its image. Two-column blocks show one
+column below 768px and two columns from 768px. Three- and four-column blocks
+keep their existing responsive layouts; item size options still control
+horizontal padding.
+
 ## Type checking
 
 `pnpm typecheck` generates React Router types and checks the frontend with
