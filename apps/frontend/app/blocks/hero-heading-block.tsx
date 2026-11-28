@@ -13,8 +13,10 @@ type HeroHeadingBlockProps = Partial<
 
 export function HeroHeadingBlock({ heading, image }: HeroHeadingBlockProps) {
   return image ? (
-    <div className="relative min-h-72 shadow-md md:min-h-96">
-      <SlideImage media={image} withPreview={true} alignment="center" />
+    <div className="relative grid min-h-72 shadow-md md:min-h-96">
+      <div className="absolute inset-0">
+        <SlideImage media={image} withPreview={true} alignment="center" />
+      </div>
       <OverlayTitle
         headingLevel={2}
         position="center"

@@ -36,56 +36,64 @@ export function OverlayTitle({
   return (
     <>
       <div
-        className={cn("absolute top-0 h-full w-full bg-black", {
+        className={cn("pointer-events-none absolute inset-0 bg-black", {
           "opacity-15": overlay === "subtle",
           "opacity-20": overlay === "moderate",
           "opacity-25": overlay === "intense",
         })}
       />
       <div
-        className={cn("absolute w-[calc(100%-4rem)] max-w-xl md:w-auto", {
-          "top-8 left-8": position === "top-left",
-          "top-8 right-8 text-right": position === "top-right",
-          "bottom-[var(--overlay-bottom,2rem)] left-8":
-            position === "bottom-left",
-          "right-8 bottom-[var(--overlay-bottom,2rem)] text-right":
-            position === "bottom-right",
-          "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transform text-center":
-            position === "center",
-        })}
-        onMouseEnter={onMouseEnter}
-        onMouseLeave={onMouseLeave}
+        className={cn(
+          "pointer-events-none relative grid min-w-0 p-4 pb-[var(--overlay-bottom,1rem)] md:p-8 md:pb-[var(--overlay-bottom,2rem)]",
+          {
+            "items-start justify-items-start": position === "top-left",
+            "items-start justify-items-end text-right":
+              position === "top-right",
+            "items-end justify-items-start": position === "bottom-left",
+            "items-end justify-items-end text-right":
+              position === "bottom-right",
+            "items-center justify-items-center text-center":
+              position === "center" || !position,
+          },
+        )}
       >
-        <RichTextHeading
-          as={`h${headingLevel}` as RichTextHeadingProps["as"]}
-          size="extra-large"
-          variant="white"
-          textShadow
+        <div
+          className="pointer-events-auto w-full max-w-xl min-w-0 [overflow-wrap:anywhere] md:w-auto"
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
         >
-          {text as RichTextObject | undefined}
-        </RichTextHeading>
-        {supportingText && (
-          <RichTextParagraph
+          <RichTextHeading
+            as={`h${headingLevel}` as RichTextHeadingProps["as"]}
             size="extra-large"
             variant="white"
             textShadow
-            className="mt-6"
+            className="max-md:text-[2.25rem] max-md:leading-[1.25] sm:max-md:text-[2.5rem]"
           >
-            {supportingText as unknown as RichTextObject}
-          </RichTextParagraph>
-        )}
-        {cta?.show && (
-          <Button
-            as={PageLink}
-            link={cta.link}
-            size="large"
-            variant={cta.variant || "primary"}
-            blackShadow
-            className={cn(supportingText ? "mt-10" : "mt-6")}
-          >
-            {cta.label}
-          </Button>
-        )}
+            {text as RichTextObject | undefined}
+          </RichTextHeading>
+          {supportingText && (
+            <RichTextParagraph
+              size="extra-large"
+              variant="white"
+              textShadow
+              className="mt-4 max-md:text-base md:mt-6"
+            >
+              {supportingText as unknown as RichTextObject}
+            </RichTextParagraph>
+          )}
+          {cta?.show && (
+            <Button
+              as={PageLink}
+              link={cta.link}
+              size="large"
+              variant={cta.variant || "primary"}
+              blackShadow
+              className={cn(supportingText ? "mt-6 md:mt-10" : "mt-4 md:mt-6")}
+            >
+              {cta.label}
+            </Button>
+          )}
+        </div>
       </div>
     </>
   );

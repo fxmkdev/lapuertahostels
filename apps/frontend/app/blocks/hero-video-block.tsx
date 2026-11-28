@@ -28,7 +28,7 @@ export function HeroVideoBlock({
   const previewUrl =
     previewVariant?.key ?? getSrcFromMedia(previewImage).replace(/^\//, "");
   return (
-    <div className="bg-puerta-100 relative h-[30rem] md:h-[40rem]">
+    <div className="bg-puerta-100 relative grid min-h-[30rem] md:min-h-[40rem]">
       {isObject(video) ? (
         <video
           src={publicMediaUrl(
@@ -51,7 +51,9 @@ export function HeroVideoBlock({
           {video.alt && <p>{video.alt}</p>}
         </video>
       ) : (
-        <MediaPlaceholder />
+        <div className="absolute inset-0">
+          <MediaPlaceholder />
+        </div>
       )}
       {overlayTitle?.show && (
         <OverlayTitle headingLevel={2} {...overlayTitle} />

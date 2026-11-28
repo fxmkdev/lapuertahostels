@@ -9,6 +9,7 @@ import {
   richTextRoot,
   text,
 } from "@lapuertahostels/rich-text";
+import { longSpanishOverlay } from "./common/overlay-title.fixtures";
 
 const meta = {
   title: "blocks/Hero Video Block",
@@ -43,5 +44,12 @@ export const WithoutOverlayTitle: Story = {
   args: {
     ...Default.args,
     overlayTitle: { show: false },
+  },
+};
+
+export const LongTitle: Story = {
+  args: {
+    ...Default.args,
+    overlayTitle: { show: true, ...longSpanishOverlay, position: "center" },
   },
 };

@@ -28,3 +28,14 @@ export const WithImage: Story = {
     image: media("IMG_6591.jpg"),
   },
 };
+
+export const LongHeading: Story = {
+  args: {
+    ...WithImage.args,
+    heading: "Discover the beauty of the Colombian Caribbean",
+  },
+};
+
+export const WithoutHeading: Story = {
+  args: { ...WithImage.args, heading: undefined },
+};

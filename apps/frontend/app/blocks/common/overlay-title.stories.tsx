@@ -9,6 +9,10 @@ import {
 } from "@lapuertahostels/rich-text";
 import { callToAction, media } from "~/common/cms-data.builders";
 import { SlideImage } from "../slides-block/slide-image";
+import {
+  longEnglishOverlay,
+  longSpanishOverlay,
+} from "./overlay-title.fixtures";
 
 const meta = {
   component: OverlayTitle,
@@ -19,8 +23,10 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div className="h-screen">
-        <SlideImage media={media("david-hertle-3YCkAhD--Ic-unsplash.jpg")} />
+      <div className="relative grid min-h-screen">
+        <div className="absolute inset-0">
+          <SlideImage media={media("david-hertle-3YCkAhD--Ic-unsplash.jpg")} />
+        </div>
         <Story />
       </div>
     ),
@@ -99,5 +105,52 @@ export const WithoutCallToAction: Story = {
     ...Default.args,
     position: "bottom-left",
     cta: undefined,
+  },
+};
+
+export const LongEnglish: Story = {
+  args: { ...Default.args, ...longEnglishOverlay, position: "center" },
+};
+
+export const LongSpanish: Story = {
+  args: { ...Default.args, ...longSpanishOverlay, position: "center" },
+};
+
+export const LongEnglishTopLeft: Story = {
+  args: { ...LongEnglish.args, position: "top-left" },
+};
+export const LongEnglishTopRight: Story = {
+  args: { ...LongEnglish.args, position: "top-right" },
+};
+export const LongEnglishBottomLeft: Story = {
+  args: { ...LongEnglish.args, position: "bottom-left" },
+};
+export const LongEnglishBottomRight: Story = {
+  args: { ...LongEnglish.args, position: "bottom-right" },
+};
+export const LongSpanishTopLeft: Story = {
+  args: { ...LongSpanish.args, position: "top-left" },
+};
+export const LongSpanishTopRight: Story = {
+  args: { ...LongSpanish.args, position: "top-right" },
+};
+export const LongSpanishBottomLeft: Story = {
+  args: { ...LongSpanish.args, position: "bottom-left" },
+};
+export const LongSpanishBottomRight: Story = {
+  args: { ...LongSpanish.args, position: "bottom-right" },
+};
+
+export const LongUnbrokenText: Story = {
+  args: {
+    ...Default.args,
+    text: richTextRoot(
+      paragraph(text("DiscoverUnforgettableCaribbeanAdventuresTogether")),
+    ) as OverlayTitleProps["text"],
+    cta: callToAction(
+      "ReservaTuPróximaAventuraEnElCaribeColombiano",
+      "primary",
+    ),
+    position: "center",
   },
 };

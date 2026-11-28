@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 export async function story(page: Page, id: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`/iframe.html?id=${id}&viewMode=story`);
-  await expect(page.locator("#storybook-root")).not.toBeEmpty();
+  await expect(page.locator("#storybook-root > *").first()).toBeAttached();
 }
 
 export async function capture(
