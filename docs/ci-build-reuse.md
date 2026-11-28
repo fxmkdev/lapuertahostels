@@ -7,7 +7,10 @@ conservatively.
 
 Each app includes its own directory and transitive workspace dependencies. The
 frontend consumes `libs/payload-types`, `libs/rich-text`, and
-`libs/live-preview`; the CMS also consumes `libs/live-preview`. Root package
+`libs/live-preview`; the CMS consumes `libs/payload-types` and
+`libs/live-preview`. Shared media helpers are exported from the payload-types
+package, so their changes invalidate both application images. Root package
+
 manifests, lockfile, pnpm workspace configuration, `.npmrc`, patches, shared
 formatting/Docker configuration, CI helpers, and Actions configuration affect
 both apps. Changes inside an app's directory are conservatively considered app
@@ -245,3 +248,7 @@ not establish a fix for that separate observed compilation stall.
 The earlier revision passed E2E and deployed both preview apps successfully
 while the newer revision continued running, confirming that image requests do
 not cancel the deployment lifecycle.
+
+The CMS now uses Fly’s standard remote builder after repeated Depot image-export
+failures during the media migration. Frontend builds retain their app-scoped
+Depot cache. Cancellation handling and per-app build concurrency apply to both.

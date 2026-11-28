@@ -209,10 +209,11 @@ test("build failure never aliases or promotes an image", async () => {
   );
   assert.equal(f.images.has(`${repository}:${inputs.imageTag}`), false);
 });
-for (const [signal, cooperative] of [
+for (const [signal, cooperative, app = inputs.app] of [
   ["SIGINT", true],
   ["SIGTERM", true],
   ["SIGTERM", false],
+  ["SIGINT", true, "cms"],
 ]) {
   test(
     `build cancellation ${cooperative ? "forwards" : "forces termination after ignored"} ${signal} and never aliases the image`,
@@ -245,7 +246,7 @@ setInterval(() => {}, 1000);
           "-e",
           `import { appendFileSync } from "node:fs";
 import { prepareImage } from ${JSON.stringify(new URL("./images.mjs", import.meta.url).href)};
-await prepareImage(${JSON.stringify(inputs)}, {
+await prepareImage(${JSON.stringify({ ...inputs, app })}, {
   run() {
     appendFileSync(${JSON.stringify(calls)}, "inspect\\n");
     throw new Error("manifest unknown");
@@ -266,7 +267,8 @@ await prepareImage(${JSON.stringify(inputs)}, {
           if (error.code !== "ESRCH") throw error;
         }
       });
-      assert.equal(args[args.indexOf("--depot-scope") + 1], "app");
+      if (app === "cms") assert(args.includes("--depot=false"));
+      else assert.equal(args[args.indexOf("--depot-scope") + 1], "app");
       helper.kill(signal);
       const [code] = await exit;
       // Even a clean child exit after cancellation must not continue aliasing.

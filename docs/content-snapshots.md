@@ -44,19 +44,20 @@ under those same names on staging. Store the reader key in the `staging-cms` and
 on new preview CMS apps. GitHub preflight uses the reader to verify the snapshot
 inside the target CMS image before maintenance starts.
 
-Maintenance uses the app's existing `DATABASE_URI` and `MEDIA_S3_*` settings.
-`MEDIA_S3_ENDPOINT` is optional for an S3-compatible media source/destination;
-absent means AWS. Snapshot storage has independent credentials and endpoint.
+Maintenance uses the app's existing `DATABASE_URI` and `MEDIA_STORAGE_*`
+settings. `MEDIA_STORAGE_ENDPOINT` is required for the Tigris media
+source/destination. Snapshot storage has independent credentials and endpoint.
 Local S3 tests additionally set `SNAPSHOT_FORCE_PATH_STYLE` and
-`MEDIA_S3_FORCE_PATH_STYLE`; production does not need them.
+`MEDIA_STORAGE_FORCE_PATH_STYLE`; production does not need them.
 
 ## Snapshot contract
 
 Each immutable `snapshots/<id>/` prefix contains `database.archive.gz`, media
 objects, and a format-version-1 `manifest.json`. Media objects have numbered
 snapshot keys; the manifest retains their original destination keys, content
-types, metadata, SHA-256 checksums and sizes. It also records source database,
-deployed image/version, applied migrations and included collections.
+types, cache controls, metadata, SHA-256 checksums and sizes. It also records
+source database, deployed image/version, applied migrations and included
+collections.
 
 An explicit content collection allowlist includes globals, content versions and
 `payload-migrations`. It excludes users, API keys, preferences, authentication
@@ -70,9 +71,11 @@ Retention cleanup runs afterward: a cleanup failure fails the job while keeping
 the newly verified snapshot available. The latest five completed snapshots are
 retained. Successful publications also clean incomplete uploads older than 24
 hours. Individual objects must be smaller than 5 GB. Verification discards each
-object after checking it. Restoration retains only the database archive and one
-media object at a time; scratch space must accommodate that archive plus the
-largest media object, rather than the entire media bucket.
+object after checking it. Verification and media transfers process up to four
+files of at most 4 MiB each concurrently; larger files run alone. Scratch space
+must accommodate the database archive plus the larger of 16 MiB or the largest
+media object. Image manifests and their referenced derivatives are included and
+checked; restored derivatives retain immutable cache controls.
 
 These exports are for content refreshes, not point-in-time disaster recovery.
 Production editing remains available during export, so concurrent edits can span

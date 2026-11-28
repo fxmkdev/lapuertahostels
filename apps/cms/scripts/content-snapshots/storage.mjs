@@ -15,7 +15,7 @@ import { required } from "./policy.mjs";
 export function storage(env, prefix) {
   const client = new S3Client({
     region: required(env, `${prefix}_REGION`),
-    endpoint: env[`${prefix}_ENDPOINT`] || undefined,
+    endpoint: required(env, `${prefix}_ENDPOINT`),
     forcePathStyle: env[`${prefix}_FORCE_PATH_STYLE`] === "true",
     credentials: {
       accessKeyId: required(env, `${prefix}_ACCESS_KEY_ID`),
@@ -49,11 +49,12 @@ export function storage(env, prefix) {
       await pipeline(object.Body, createWriteStream(file, { mode: 0o600 }));
       return {
         contentType: object.ContentType,
+        cacheControl: object.CacheControl,
         metadata: object.Metadata,
         ...(await fingerprint(file)),
       };
     },
-    async upload(key, file, { contentType, metadata } = {}) {
+    async upload(key, file, { contentType, metadata, cacheControl } = {}) {
       const { size } = await stat(file);
       if (size > 5_000_000_000)
         throw new Error("Snapshot objects must be smaller than 5 GB");
@@ -64,6 +65,7 @@ export function storage(env, prefix) {
           Body: createReadStream(file),
           ContentLength: size,
           ContentType: contentType,
+          CacheControl: cacheControl,
           Metadata: metadata,
         }),
       );

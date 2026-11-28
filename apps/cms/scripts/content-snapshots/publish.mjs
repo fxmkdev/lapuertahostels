@@ -113,7 +113,7 @@ export async function publish(env, tool = mongoTool) {
     "Publishing requires production context",
   );
   const store = storage(env, "SNAPSHOT");
-  const media = storage(env, "MEDIA_S3");
+  const media = storage(env, "MEDIA_STORAGE");
   const client = new MongoClient(required(env, "DATABASE_URI"));
   try {
     await client.connect();

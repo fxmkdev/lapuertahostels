@@ -40,14 +40,23 @@ export async function migrateDisplayDimensions({
         const dimensions = await readDisplayDimensions(
           await loadOriginal(media),
         );
-        if (!dryRun)
-          await payload.update({
+        if (!dryRun) {
+          const saved = await payload.db.updateOne({
             collection: "media",
-            id: media.id,
-            data: dimensions,
-            overrideAccess: true,
+            where: {
+              and: [
+                { id: { equals: media.id } },
+                { updatedAt: { equals: media.updatedAt } },
+              ],
+            },
+            // Metadata maintenance must bypass upload hooks and the editing lock.
+            // The adapter's null timestamp preserves the original updatedAt.
+            data: { ...dimensions, updatedAt: null },
             req,
           });
+          if (!saved)
+            throw new Error("Media changed during migration; retry it");
+        }
         updated++;
       } catch (cause) {
         throw new Error(

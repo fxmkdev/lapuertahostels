@@ -24,7 +24,7 @@ export default defineConfig({
       "pnpm --filter @lapuertahostels/frontend build-storybook && node serve-storybook.mjs",
     url: "http://127.0.0.1:6007/index.json",
     reuseExistingServer: !process.env.CI,
-    env: { STORYBOOK_IMAGEKIT_BASE_URL: "https://images.example.com" },
+    env: { STORYBOOK_MEDIA_PUBLIC_BASE_URL: "https://images.example.com" },
     timeout: 120_000,
   },
 });

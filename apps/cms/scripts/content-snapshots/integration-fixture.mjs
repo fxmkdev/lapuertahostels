@@ -26,10 +26,10 @@ const commonEnvironment = {
   SNAPSHOT_FORCE_PATH_STYLE: "true",
   SNAPSHOT_ACCESS_KEY_ID: storageCredentials.accessKeyId,
   SNAPSHOT_SECRET_ACCESS_KEY: storageCredentials.secretAccessKey,
-  MEDIA_S3_REGION: "auto",
-  MEDIA_S3_FORCE_PATH_STYLE: "true",
-  MEDIA_S3_ACCESS_KEY_ID: storageCredentials.accessKeyId,
-  MEDIA_S3_SECRET_ACCESS_KEY: storageCredentials.secretAccessKey,
+  MEDIA_STORAGE_REGION: "auto",
+  MEDIA_STORAGE_FORCE_PATH_STYLE: "true",
+  MEDIA_STORAGE_ACCESS_KEY_ID: storageCredentials.accessKeyId,
+  MEDIA_STORAGE_SECRET_ACCESS_KEY: storageCredentials.secretAccessKey,
 };
 function localServices() {
   const endpoint = process.env.SNAPSHOT_TEST_S3_ENDPOINT;
@@ -83,8 +83,8 @@ function createFixture() {
     SNAPSHOT_TARGET_DATABASE: targetName,
     SNAPSHOT_ENDPOINT: endpoint,
     SNAPSHOT_BUCKET: snapshotBucket,
-    MEDIA_S3_ENDPOINT: endpoint,
-    MEDIA_S3_BUCKET: sourceBucket,
+    MEDIA_STORAGE_ENDPOINT: endpoint,
+    MEDIA_STORAGE_BUCKET: sourceBucket,
   };
   const targetEnv = {
     ...env,
@@ -92,7 +92,7 @@ function createFixture() {
     FLY_APP_NAME: "staging",
     DEPLOYMENT_ENVIRONMENT: "staging",
     SNAPSHOT_RESTORE_ENABLED: "true",
-    MEDIA_S3_BUCKET: targetBucket,
+    MEDIA_STORAGE_BUCKET: targetBucket,
   };
   const client = new MongoClient(baseUri);
   const s3 = new S3Client({
@@ -140,6 +140,7 @@ async function seedSource(context) {
   await source.collection("mediacategories").insertMany(categories);
   await source.collection("media").insertOne({
     filename: "photo.png",
+    imageVariants: { variants: [{ key: "optimized/test.webp" }] },
     category: categories[0]._id,
   });
   await source
@@ -170,6 +171,16 @@ async function seedSource(context) {
       Body: "image-bytes",
       ContentType: "image/png",
       Metadata: { original: "true" },
+    }),
+  );
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: sourceBucket,
+      Key: "optimized/test.webp",
+      Body: "optimized-bytes",
+      ContentType: "image/webp",
+      CacheControl: "public, max-age=31536000, immutable",
+      Metadata: { sha256: "preserved-metadata" },
     }),
   );
 }

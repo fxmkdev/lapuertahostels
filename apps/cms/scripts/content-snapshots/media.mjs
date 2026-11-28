@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { downloadArtifact } from "./artifacts.mjs";
+import { mapTransfers } from "./transfers.mjs";
 function mediaFilenames(value, result = new Set(), prefix = "") {
   if (Array.isArray(value))
     value.forEach((item) => mediaFilenames(item, result, prefix));
@@ -25,28 +26,36 @@ export async function publishMedia(media, store, manifest, db, dir) {
   for (const doc of await db.collection("media").find({}).toArray()) {
     for (const filename of mediaFilenames(doc))
       assert(keys.has(filename), `Missing production media: ${filename}`);
+    for (const variant of doc.imageVariants?.variants ?? [])
+      assert(
+        keys.has(variant.key),
+        `Missing production derivative: ${variant.key}`,
+      );
   }
-  const artifacts = [];
-  for (const [index, object] of objects.entries()) {
-    const file = join(dir, "media");
-    const info = await media.download(object.Key, file);
-    const key = `snapshots/${manifest.id}/media/${index}`;
-    await store.upload(key, file, info);
-    await rm(file);
-    artifacts.push({ kind: "media", key, mediaKey: object.Key, ...info });
-  }
-  return artifacts;
+  return mapTransfers(objects, async (object, index) => {
+    const file = join(dir, `media-${index}`);
+    try {
+      const info = await media.download(object.Key, file);
+      const key = `snapshots/${manifest.id}/media/${index}`;
+      await store.upload(key, file, info);
+      return { kind: "media", key, mediaKey: object.Key, ...info };
+    } finally {
+      await rm(file, { force: true });
+    }
+  });
 }
+
 export async function restoreMedia(media, store, manifest, dir) {
   const objects = manifest.artifacts.filter(({ kind }) => kind === "media");
-  for (const artifact of objects) {
-    const file = join(dir, "media");
-    // Recheck immutable bytes while transferring after the full preflight,
-    // keeping only one media object on disk alongside the database archive.
-    await downloadArtifact(store, artifact, file);
-    await media.upload(artifact.mediaKey, file, artifact);
-    await rm(file);
-  }
+  await mapTransfers(objects, async (artifact, index) => {
+    const file = join(dir, `media-${index}`);
+    try {
+      await downloadArtifact(store, artifact, file);
+      await media.upload(artifact.mediaKey, file, artifact);
+    } finally {
+      await rm(file, { force: true });
+    }
+  });
   const keep = new Set(objects.map(({ mediaKey }) => mediaKey));
   await media.remove(
     (await media.list(""))

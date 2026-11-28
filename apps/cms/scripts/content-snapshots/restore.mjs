@@ -44,7 +44,7 @@ async function replaceContent(db, args, tool) {
 export async function restore(env, id, tool = mongoTool) {
   assertTarget(env);
   const store = storage(env, "SNAPSHOT");
-  const media = storage(env, "MEDIA_S3");
+  const media = storage(env, "MEDIA_STORAGE");
   const client = new MongoClient(required(env, "DATABASE_URI"));
   try {
     return await temporary(async (dir) => {

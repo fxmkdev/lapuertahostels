@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { snapshotId, validateManifest } from "./policy.mjs";
 import { storage } from "./storage.mjs";
+import { mapTransfers } from "./transfers.mjs";
 const execute = promisify(execFile);
 export async function mongoTool(command, args) {
   try {
@@ -43,18 +44,20 @@ export async function verifyArtifacts(
   dir,
   { keepDatabase = false } = {},
 ) {
-  const files = [];
-  for (const artifact of manifest.artifacts) {
-    const keep = keepDatabase && artifact.kind === "database";
-    const file = join(dir, keep ? "database.archive.gz" : "verify");
-    try {
-      await downloadArtifact(store, artifact, file);
-      if (keep) files.push({ artifact, file });
-    } finally {
-      if (!keep) await rm(file, { force: true });
-    }
-  }
-  return { manifest, files };
+  const files = await mapTransfers(
+    manifest.artifacts,
+    async (artifact, index) => {
+      const keep = keepDatabase && artifact.kind === "database";
+      const file = join(dir, keep ? "database.archive.gz" : `verify-${index}`);
+      try {
+        await downloadArtifact(store, artifact, file);
+        if (keep) return { artifact, file };
+      } finally {
+        if (!keep) await rm(file, { force: true });
+      }
+    },
+  );
+  return { manifest, files: files.filter(Boolean) };
 }
 export async function verifySnapshot(store, id, migrations, dir, options) {
   snapshotId(id);
