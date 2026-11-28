@@ -95,7 +95,7 @@ export function LanguageSuggestion({
     <aside
       lang={offer.locale}
       aria-label={offer.message}
-      className="border-t border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-900"
+      className="border-b border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-900"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
         <p>{offer.message}</p>

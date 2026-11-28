@@ -4,13 +4,16 @@ import type { NavbarProps } from "./navbar/navbar";
 import { Navbar } from "./navbar/navbar";
 import { isObject } from "~/common/utils";
 import { LoadingBar } from "./loading-bar";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type HeaderProps = {
   hasSession?: boolean;
   brand: Brand;
   allBrands: Brand[];
   publishedLocales: Pick<LocaleConfig, "id" | "displayLabel">[];
-} & Pick<NavbarProps, "onHeightChanged" | "notice">;
+  notice?: ReactNode;
+} & Pick<NavbarProps, "onHeightChanged">;
 
 export function Header({
   brand,
@@ -19,8 +22,31 @@ export function Header({
   onHeightChanged,
   notice,
 }: HeaderProps) {
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const [noticeHeight, setNoticeHeight] = useState(0);
+  const [navbarHeight, setNavbarHeight] = useState(0);
+
+  useEffect(() => {
+    const element = noticeRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setNoticeHeight(entry.borderBoxSize[0].blockSize);
+      }
+    });
+    observer.observe(element, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    onHeightChanged?.(noticeHeight + navbarHeight);
+  }, [onHeightChanged, noticeHeight, navbarHeight]);
+
   return (
     <header className="contents">
+      <div ref={noticeRef} className="sticky top-0 z-50">
+        {notice}
+      </div>
       {isObject(brand.banner) && (
         <Banner key={brand.banner.id} {...brand.banner} />
       )}
@@ -28,8 +54,8 @@ export function Header({
         brand={brand}
         allBrands={allBrands}
         publishedLocales={publishedLocales}
-        onHeightChanged={onHeightChanged}
-        notice={notice}
+        onHeightChanged={setNavbarHeight}
+        stickyTopOffset={noticeHeight}
       />
       <LoadingBar />
     </header>

@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { paragraph, richTextRoot, text } from "@lapuertahostels/rich-text";
 import { createPage } from "../common/cms";
 import { openMenu } from "../common/menu";
@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-async function translatedPage() {
+async function translatedPage(scrollable = false) {
   const id = createId();
   const pathnames = { en: `/e2e/${id}/contact`, es: `/e2e/${id}/contacto` };
   const page = await createPage(
@@ -24,7 +24,16 @@ async function translatedPage() {
         {
           blockType: "LeadText",
           elementId: "directions",
-          text: richTextRoot(paragraph(text("Directions"))),
+          text: richTextRoot(
+            paragraph(text("Directions")),
+            ...(scrollable
+              ? Array.from({ length: 50 }, () =>
+                  paragraph(
+                    text("More information about reaching the hostel."),
+                  ),
+                )
+              : []),
+          ),
         },
       ],
     },
@@ -216,7 +225,119 @@ test("internal client navigation never opens or rearms the offer", async ({
   await expect(page.getByRole("complementary")).toHaveCount(0);
 });
 
+async function expectStickyNotice(notice: Locator, nav: Locator) {
+  const height = await notice.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  await expect
+    .poll(() =>
+      notice.evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeCloseTo(0);
+  await expect
+    .poll(() => nav.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeCloseTo(height);
+  return height;
+}
+
+async function hideNavbar(
+  page: Page,
+  background: Locator,
+  bannerHeight: number,
+) {
+  await page.evaluate(() => window.scrollTo(0, 600));
+  // Keep scrolling through the existing navigation-start pause and animation.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollBy(0, 10));
+      return background.evaluate(
+        (element) => element.getBoundingClientRect().bottom,
+      );
+    })
+    .toBeCloseTo(bannerHeight);
+}
+
+async function resizeBanner(
+  page: Page,
+  notice: Locator,
+  nav: Locator,
+  width: number,
+  initialHeight: number,
+) {
+  await page.setViewportSize({ width, height: 900 });
+  await expect
+    .poll(() =>
+      notice.evaluate((element) => element.getBoundingClientRect().height),
+    )
+    .toBeGreaterThan(initialHeight);
+  const height = await expectStickyNotice(notice, nav);
+  await expect
+    .poll(async () => {
+      const navbarHeight = await nav.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      const padding = await page.evaluate(() =>
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).scrollPaddingTop,
+        ),
+      );
+      return padding - navbarHeight;
+    })
+    .toBeCloseTo(height + 32);
+  return height;
+}
+
 for (const mobile of [false, true]) {
+  test(`keeps the language banner pinned while the ${mobile ? "mobile" : "desktop"} navbar scrolls independently`, async ({
+    page,
+  }) => {
+    const destination = await translatedPage(true);
+    await page.setViewportSize({ width: mobile ? 390 : 1280, height: 900 });
+    const queryAndFragment = "?source=scroll&tag=a&tag=b#directions";
+    await page.goto(`/en${destination.pathnames.en}${queryAndFragment}`);
+    const notice = page.getByRole("complementary", {
+      name: "Esta página también está disponible en Español.",
+    });
+    await expect(notice).toBeVisible();
+    const nav = page.getByRole("navigation");
+    const background = nav.locator(":scope > [aria-hidden='true']");
+    const initialHeight = await expectStickyNotice(notice, nav);
+    await hideNavbar(page, background, initialHeight);
+    await expectStickyNotice(notice, nav);
+
+    await page.evaluate(() => window.scrollTo(0, 200));
+    await expect
+      .poll(() =>
+        background.evaluate((element) => element.getBoundingClientRect().top),
+      )
+      .toBeCloseTo(initialHeight);
+
+    const wrappedHeight = await resizeBanner(
+      page,
+      notice,
+      nav,
+      mobile ? 320 : 640,
+      initialHeight,
+    );
+    await hideNavbar(page, background, wrappedHeight);
+    await expectStickyNotice(notice, nav);
+    const button = notice.getByRole("button", {
+      name: mobile ? "Continuar en English" : "Cambiar a Español",
+    });
+    await button.click();
+    const locale = mobile ? "en" : "es";
+    const pathname = mobile
+      ? destination.pathnames.en
+      : destination.pathnames.es;
+    await expect(page).toHaveURL(`/${locale}${pathname}${queryAndFragment}`);
+    await expectSavedLocale(
+      page,
+      destination.pathnames.en,
+      `/${locale}${pathname}`,
+      mobile ? "es" : "en",
+    );
+  });
+
   test(`respects deliberate ${mobile ? "mobile" : "desktop"} language selections`, async ({
     page,
   }) => {

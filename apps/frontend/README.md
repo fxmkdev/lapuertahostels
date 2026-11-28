@@ -43,10 +43,16 @@ root loader failures can still render the fatal error screen.
 ## Incoming language offers
 
 Localized URLs always serve their requested language. After hydration, a compact
-notice below the navbar can offer the equivalent page in the visitor's preferred
-published language: an explicit `locale` cookie takes precedence over supported
-`Accept-Language` entries. The site's fallback language alone is not a
-preference.
+banner at the very top of the page can offer the equivalent page in the
+visitor's preferred published language: an explicit `locale` cookie takes
+precedence over supported `Accept-Language` entries. The site's fallback
+language alone is not a preference.
+
+The language banner stays pinned to the top of the viewport while scrolling,
+above the CMS promotional banner and navbar. The navbar still hides and reveals
+independently, with its controls and desktop booking button positioned below the
+language banner. Responsive height measurements keep the two from overlapping
+and include both in the page's fragment-link scroll padding.
 
 The notice appears only on direct or external document arrivals. Same-origin
 arrivals, reloads, history restores, client navigation, valid explicit `lng`
