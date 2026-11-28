@@ -80,6 +80,13 @@ invalidation after commit. Code rollback keeps this additive publication
 metadata and version history. Deploy the CMS and website together; do not remove
 the migration or version collections when reverting application code.
 
+The MongoDB adapter waits for Mongoose's background collection/index
+initialization to settle before startup completes, so transactional migrations
+cannot race catalog changes. Payload's existing index creation and error
+handling are preserved. Cache invalidation is registered when the database
+adapter is initialized; it also works in Payload's migration CLI, which
+deliberately skips `onInit` hooks.
+
 ## Type checking
 
 Generate the admin import map, then run

@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { publish, restore, mongoTool } from "./snapshot.mjs";
 import { assertMigrationHistory } from "./integration-history.mjs";
@@ -39,7 +40,7 @@ export async function archiveExcludesAuth(context) {
     );
     await mongoTool("mongorestore", [
       "--uri",
-      `${baseUri.replace(/\/$/, "")}/${inspection}`,
+      `${baseUri.replace(/\/$/, "")}/${inspection}?directConnection=true`,
       "--gzip",
       `--archive=${archive}`,
       `--nsInclude=${sourceName}.*`,
@@ -147,8 +148,8 @@ async function assertCredentials(context) {
 async function assertRestoredContent(context) {
   const { source, target, page } = context;
   assert.deepEqual(
-    await target.collection("pages").findOne(),
-    await source.collection("pages").findOne(),
+    await target.collection("pages").findOne({ _id: page._id }),
+    await source.collection("pages").findOne({ _id: page._id }),
   );
   assert.equal(
     (await target.collection("_pages_versions").findOne()).parent.toHexString(),
@@ -207,34 +208,101 @@ export async function restoreRecovery(context) {
   await assertCredentials(context);
 }
 export async function applyPendingMigration(context) {
-  const { targetEnv, target, id, pendingMigration } = context;
-
-  await promisify(execFile)(
-    process.execPath,
-    [fileURLToPath(new URL("./cli.mjs", import.meta.url)), "release"],
-    {
-      cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
-      env: {
-        ...process.env,
-        ...targetEnv,
-        SNAPSHOT_ID: id,
-        PAYLOAD_SECRET: "local-snapshot-test-secret",
-        MEDIA_PUBLIC_BASE_URL:
-          targetEnv.MEDIA_STORAGE_ENDPOINT +
-          "/" +
-          targetEnv.MEDIA_STORAGE_BUCKET,
-        RESEND_API_KEY: "re_local_snapshot_test",
-        NODE_ENV: "production",
-        PNPM_CONFIG_ENGINE_STRICT: "false",
-        PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
-      },
-      timeout: 90000,
-      maxBuffer: 4 * 1024 * 1024,
+  const {
+    targetEnv,
+    target,
+    id,
+    pendingMigration,
+    editorialMigration,
+    page,
+    legacyPage,
+    legacyFooter,
+  } = context;
+  const notifications = [];
+  const server = createServer((request, response) => {
+    void (async () => {
+      notifications.push({
+        authorization: request.headers.authorization,
+        status: (
+          await target.collection("pages").findOne({ _id: legacyPage._id })
+        )?._status,
+        migrations: await target
+          .collection("payload-migrations")
+          .countDocuments({ name: editorialMigration }),
+      });
+      response.writeHead(204).end();
+    })().catch((error) => {
+      notifications.push({ error });
+      response.writeHead(500).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const options = {
+    cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
+    env: {
+      ...process.env,
+      ...targetEnv,
+      SNAPSHOT_ID: id,
+      PAYLOAD_SECRET: "local-snapshot-test-secret",
+      MEDIA_PUBLIC_BASE_URL:
+        targetEnv.MEDIA_STORAGE_ENDPOINT + "/" + targetEnv.MEDIA_STORAGE_BUCKET,
+      RESEND_API_KEY: "re_local_snapshot_test",
+      NODE_ENV: "production",
+      PNPM_CONFIG_ENGINE_STRICT: "false",
+      PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
+      FRONTEND_CACHE_INVALIDATION_URL: `http://127.0.0.1:${server.address().port}/invalidate`,
+      CMS_CACHE_INVALIDATION_SECRET: "snapshot-migration-secret",
     },
-  );
+    timeout: 90000,
+    maxBuffer: 4 * 1024 * 1024,
+  };
+  try {
+    await promisify(execFile)(
+      process.execPath,
+      [fileURLToPath(new URL("./cli.mjs", import.meta.url)), "release"],
+      options,
+    );
+    // A second CLI migration run must not create history or invalidate again.
+    await promisify(execFile)(
+      "pnpm",
+      ["--filter", "@lapuertahostels/cms", "payload", "migrate"],
+      options,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  assert.deepEqual(notifications, [
+    {
+      authorization: "Bearer snapshot-migration-secret",
+      status: "published",
+      migrations: 1,
+    },
+  ]);
   assert.equal(
-    (await target.collection("pages").findOne()).content[0].rooms[0].cta.show,
+    (await target.collection("pages").findOne({ _id: page._id })).content[0]
+      .rooms[0].cta.show,
     true,
+  );
+  assert.deepEqual(
+    await target.collection("pages").findOne({ _id: legacyPage._id }),
+    { ...legacyPage, _status: "published" },
+  );
+  assert.deepEqual(
+    await target.collection("globals").findOne({ _id: legacyFooter._id }),
+    { ...legacyFooter, _status: "published" },
+  );
+  const pageHistory = await target
+    .collection("_pages_versions")
+    .find({ parent: legacyPage._id })
+    .toArray();
+  assert.equal(pageHistory.length, 1);
+  assert.equal(pageHistory[0].version._status, "published");
+  assert.deepEqual(pageHistory[0].version.title, legacyPage.title);
+  assert.equal(
+    await target
+      .collection("_footer_versions")
+      .countDocuments({ "version._status": "published" }),
+    1,
   );
   assert.equal(
     await target
@@ -242,7 +310,10 @@ export async function applyPendingMigration(context) {
       .countDocuments({ name: pendingMigration }),
     1,
   );
-  await assertMigrationHistory(target, context.source, pendingMigration);
+  await assertMigrationHistory(target, context.source, [
+    pendingMigration,
+    editorialMigration,
+  ]);
   await assertMediaCategories(target, context);
   await assertCredentials(context);
 }
