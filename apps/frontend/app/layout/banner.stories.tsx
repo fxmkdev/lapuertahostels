@@ -11,6 +11,8 @@ const meta = {
   parameters: {
     chromatic: {
       modes: {
+        "viewport-small-mobile": allModes["viewport-small-mobile"],
+        "viewport-large-mobile": allModes["viewport-large-mobile"],
         "brand-aqua": allModes["brand-aqua"],
         "brand-azul": allModes["brand-azul"],
       },
@@ -36,5 +38,23 @@ export const WithoutCallToAction: Story = {
   args: {
     ...Default.args,
     cta: undefined,
+  },
+};
+
+export const ShortMessage: Story = {
+  args: {
+    ...Default.args,
+    id: "mobile-short",
+    message: "This is a banner.",
+    cta: callToAction2("Book Now"),
+  },
+};
+
+export const LongSpanishLabel: Story = {
+  args: {
+    ...Default.args,
+    id: "mobile-spanish",
+    message: "Descubre Santa Marta y disfruta de nuestras ofertas especiales.",
+    cta: callToAction2("Reserva ahora tu próxima estancia con nosotros"),
   },
 };
