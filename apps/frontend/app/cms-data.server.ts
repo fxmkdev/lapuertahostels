@@ -161,9 +161,19 @@ export async function loadData(
   Object.entries(queryParams).forEach(([key, value]) => {
     url.searchParams.set(key, value);
   });
+  if (["pages", "brands", "banners"].includes(pathname)) {
+    // Keep website reads published-only even with a privileged diagnostic key.
+    url.searchParams.set("where[_status][equals]", "published");
+  }
 
   console.log(`Loading data from CMS for ${url.toString()} in ${locale}`);
-  return await readCmsResponse(await fetchCmsResponse(url));
+  const result = await readCmsResponse(await fetchCmsResponse(url));
+  if (
+    ["globals/common", "globals/footer"].includes(pathname) &&
+    result?._status === "draft"
+  )
+    return null;
+  return result;
 }
 
 async function fetchCmsResponse(url: URL) {
@@ -280,9 +290,7 @@ export async function getCommon(
     2,
     fallbackLocale ? { "fallback-locale": fallbackLocale } : {},
   )) as Common | null;
-  if (!common) throw new Error("Could not load Common global");
-
-  return common;
+  return common ?? ({} as Common);
 }
 
 export async function getFooter(request: Request, locale: string) {
@@ -293,9 +301,7 @@ export async function getFooter(request: Request, locale: string) {
     locale,
     2,
   )) as Footer | null;
-  if (!common) throw new Error("Could not load Footer global");
-
-  return common;
+  return common ?? ({} as Footer);
 }
 
 export async function getSettings(
@@ -345,7 +351,7 @@ export async function getBanner(request: Request, id: string, locale: string) {
     locale,
     2,
   );
-  if (!banner)
+  if (!banner || banner._status === "draft")
     throw new Response(null, { status: 404, statusText: "Banner not found" });
   return banner;
 }

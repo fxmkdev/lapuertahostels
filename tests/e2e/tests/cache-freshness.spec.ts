@@ -49,7 +49,7 @@ test("the first page request after a related banner save contains the updated co
         process.env.CMS_BASE_URL,
       ).toString(),
       {
-        data: { message: updatedMessage },
+        data: { _status: "published", message: updatedMessage },
       },
     );
     expect(saved.status(), await saved.text()).toBe(200);
@@ -108,7 +108,10 @@ test("a UI label save updates the first reload without a hydration mismatch", as
     expect(labels.cacheControl).toBe("no-store");
 
     const saved = await request.post(commonUrl, {
-      data: { uiLabels: { footer: { heading: updatedHeading } } },
+      data: {
+        _status: "published",
+        uiLabels: { footer: { heading: updatedHeading } },
+      },
     });
     expect(saved.status(), await saved.text()).toBe(200);
 
@@ -121,7 +124,10 @@ test("a UI label save updates the first reload without a hydration mismatch", as
     expect(errors).toEqual([]);
   } finally {
     const restored = await request.post(commonUrl, {
-      data: { uiLabels: { footer: common.uiLabels.footer } },
+      data: {
+        _status: "published",
+        uiLabels: { footer: common.uiLabels.footer },
+      },
     });
     expect(restored.ok(), await restored.text()).toBe(true);
   }
