@@ -76,6 +76,17 @@ export default buildConfig({
     }),
   ],
   db: mongooseAdapter({
+    afterOpenConnection: async (adapter) => {
+      // Mongoose normally initializes in the background and ignores index errors.
+      // Wait for that work to settle before transactions, preserving that policy.
+      await Promise.allSettled(
+        [
+          ...Object.values(adapter.collections),
+          ...Object.values(adapter.versions),
+          adapter.globals,
+        ].map((model) => model.init()),
+      );
+    },
     url: process.env.DATABASE_URI!,
   }),
   globals: [footer(process.env.LIVE_PREVIEW_URL)],

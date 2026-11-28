@@ -146,6 +146,15 @@ export function frontendCacheInvalidationPlugin(options: Options): Plugin {
     }
 
     appendContentHooks(config, changed);
+    if (config.db) {
+      const initializeAdapter = config.db.init.bind(config.db);
+      config.db.init = (args) => {
+        // The migration CLI disables onInit. Register without running bootstrap hooks;
+        // transaction notification is still installed lazily when content changes.
+        invalidators.set(args.payload, changed);
+        return initializeAdapter(args);
+      };
+    }
     const previousOnInit = config.onInit;
     config.onInit = async (payload) => {
       install(payload);
