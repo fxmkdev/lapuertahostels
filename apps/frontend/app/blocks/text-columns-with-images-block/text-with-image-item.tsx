@@ -37,12 +37,12 @@ export function TextWithImageItem({
     >
       {image && (
         <MediaImage
-          className="aspect-9/10 rounded-md object-cover shadow-lg"
+          className="aspect-4/3 rounded-md object-cover shadow-lg"
           media={image}
           layout="responsive"
           transformation={{
             width: imageWidth,
-            aspectRatio: { width: 9, height: 10 },
+            aspectRatio: { width: 4, height: 3 },
           }}
           sizes={imageSizes}
         />

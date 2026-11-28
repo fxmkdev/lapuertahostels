@@ -35,8 +35,7 @@ export function TextColumnsWithImagesBlock({
         className={cn(
           (heading || text) && "mt-12",
           cn("grid gap-x-8 gap-y-16", {
-            "grid-cols-1 sm:grid-cols-1 md:grid-cols-1 xl:grid-cols-2":
-              numberOfColumns === 2,
+            "grid-cols-1 md:grid-cols-2": numberOfColumns === 2,
             "grid-cols-1 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3":
               numberOfColumns === 3,
             "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4":
@@ -51,7 +50,7 @@ export function TextColumnsWithImagesBlock({
             headingLevel={heading ? 4 : 3}
             imageSizes={
               numberOfColumns === 2
-                ? "(min-width: 1280px) 50vw, 100vw"
+                ? "(min-width: 768px) 50vw, 100vw"
                 : numberOfColumns === 3
                   ? "(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
                   : numberOfColumns === 4
