@@ -135,6 +135,21 @@ test("waits until the navbar sticks below a banner", () => {
   expect(background(nav)).toHaveClass(HIDDEN_TRANSLATION);
 });
 
+test("hides and reveals below a persistent language banner while booking stays stationary", () => {
+  const nav = setup({ stickyTopOffset: 52 });
+  const booking = desktopBooking(nav);
+  vi.spyOn(nav, "offsetTop", "get").mockImplementation(
+    () => window.scrollY + 52,
+  );
+  expect(nav).toHaveStyle({ top: "52px" });
+  scrollTo(200);
+  expect(background(nav)).toHaveClass(HIDDEN_TRANSLATION);
+  expect(desktopBooking(nav)).toBe(booking);
+  expect(booking).not.toHaveClass(HIDDEN_TRANSLATION);
+  scrollTo(199);
+  expect(background(nav)).toHaveClass("translate-y-0");
+});
+
 test("ignores scroll events without movement and restores the navbar at the top", () => {
   const nav = setup();
   scrollTo(200);

@@ -19,6 +19,21 @@ or relevant Payload dependency changes, run
 repository root and commit both generated files. CI checks that they are
 current.
 
+## Mobile touch targets
+
+Below the `md` breakpoint (768px), standalone controls and text inputs use the
+`mobile-touch-target` utility to provide at least 48×48 CSS pixels of
+interactive space. Apply it to the clickable element itself, keeping adjacent
+hit areas separate. Icons can remain visually small; multiline labels may grow
+the control. Desktop minimum dimensions are unchanged. Links embedded in prose
+retain their normal text flow.
+
+The isolated browser checks use Storybook fixtures and do not require CMS or
+MongoDB. Run them from the repository root with
+`pnpm --filter @lapuertahostels/e2e exec playwright test --config playwright.touch.config.ts`.
+They cover mobile dimensions, overflow, controls, forms, and desktop geometry.
+Playwright retains screenshots and measured bounds in its test results.
+
 ## Type checking
 
 `pnpm typecheck` generates React Router types and checks the frontend with
@@ -39,6 +54,40 @@ maintenance, and error screens. Keep document metadata and framework scripts in
 `Layout`; screen components render content and their own titles. Read loader
 data in `Layout` with `useRouteLoaderData("root")` and handle missing data so
 root loader failures can still render the fatal error screen.
+
+## Incoming language offers
+
+Localized URLs always serve their requested language. After hydration, a compact
+banner at the very top of the page can offer the equivalent page in the
+visitor's preferred published language: an explicit `locale` cookie takes
+precedence over supported `Accept-Language` entries. The site's fallback
+language alone is not a preference.
+
+The language banner stays pinned to the top of the viewport while scrolling,
+above the CMS promotional banner and navbar. The navbar still hides and reveals
+independently, with its controls and desktop booking button positioned below the
+language banner. Responsive height measurements keep the two from overlapping
+and include both in the page's fragment-link scroll padding.
+
+The notice appears only on direct or external document arrivals. Same-origin
+arrivals, reloads, history restores, client navigation, valid explicit `lng`
+parameters, live preview, maintenance, login, and error screens do not prompt.
+Navigating clears the notice for the rest of the document's lifetime.
+
+“Switch” and “Keep” both save an explicit choice through the existing `/locale`
+form and session cookie. Merely opening a localized URL does not save a
+preference. Switching maps the same CMS page to its translated pathname,
+preserving the brand, query parameters, and browser fragment. Keeping retains
+the current destination.
+
+Editors can customize `Common → UI Labels → Language suggestion` in each
+language with `{{language}}` placeholders for native language names. Copy is
+requested in the preferred language without changing the page language. Missing
+labels use English/Spanish defaults, with English as the final fallback. Missing
+destinations or failed suggestion lookups omit the optional notice without
+failing the page. Destination availability is checked without CMS locale
+fallback; an English-only pathname does not trigger a Spanish offer. Normal
+routing and alternate-language links retain their existing fallback behavior.
 
 ## Banner dismissal
 
@@ -222,10 +271,13 @@ navigation, browser history, and mobile locale switching against the production
 applications. Run it headlessly with
 `pnpm --filter @lapuertahostels/e2e exec playwright test` after starting the
 [disposable test services](../../tests/e2e/docker-compose.yml) and setting
-`FRONTEND_BASE_URL`, `CMS_BASE_URL`, and `CMS_API_KEY`. The fixture helpers also
-need access to that test MongoDB instance through `CMS_DATABASE_URI` (or the
-default `mongodb://localhost:27017/website-cms`). Hydration tests stub external
-font CSS so third-party availability cannot fail the interaction checks.
+`FRONTEND_BASE_URL`, `CMS_BASE_URL`, and `CMS_API_KEY`. Set `FRONTEND_BASE_URL`
+to the frontend's canonical origin (`http://127.0.0.1:3000` for the disposable
+services), so URL assertions and same-origin referrers are checked against the
+origin the browser actually uses. The fixture helpers also need access to that
+test MongoDB instance through `CMS_DATABASE_URI` (or the default
+`mongodb://localhost:27017/website-cms`). Hydration tests stub external font CSS
+so third-party availability cannot fail the interaction checks.
 
 ## Image delivery and focal points
 
