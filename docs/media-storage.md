@@ -42,7 +42,13 @@ Natural widths are 96, 192, 400, 800, 1200, 1600, 2400, and 3200px. Square, 4:3,
 preview and social crops targeting 1200x630 and 2400x1200. All outputs are
 capped at source resolution and duplicate sizes within a preset are omitted.
 Actual dimensions are recorded. Transparency is preserved in WebP; JPEG previews
-have white backgrounds. SVGs, animated images, and videos use original files.
+have white backgrounds. Only JPEG, PNG, WebP, AVIF, and HEIF/HEIC uploads enter
+the derivative pipeline; HEIF/HEIC still require decoder support in the
+installed Sharp build. SVGs, animated images, videos, and other accepted image
+formats (including ICO and BMP) use original files without derivative writes.
+Replacing an optimized image with an original-only format clears its derivative
+manifest and uses the new original for the CMS thumbnail. Previous derivatives
+remain subject to the normal cleanup retention window.
 
 Derivatives are EXIF-oriented and cropped around the saved focal point. Their
 manifest stores the focal position after cropping so CSS cropping can preserve
@@ -103,7 +109,12 @@ and focal point stay the same. Set `MEDIA_REGENERATE_ALL=true` to repair missing
 derivatives or force regeneration. Verification reads one media record at a
 time, with its derivative reads in parallel. It checks originals, derivative
 hashes, saved focal points, the recipe version, and any referenced legacy
-thumbnails. It fails on missing objects or incomplete static-image manifests.
+thumbnails. Uploads, backfills, and verification share the same format
+eligibility policy. Original-only formats are checked for stored-file presence
+without requiring a Sharp decoder or derivative manifest. Verification still
+fails on missing objects, corrupt eligible images, or incomplete manifests for
+optimizable static images. Decode, encode, and storage failures for eligible
+uploads abort saves rather than falling back to originals.
 
 `MEDIA_WRITES_PAUSED=true` blocks media create/update/delete operations on the
 CMS, including focal saves. Maintenance backfills use a server-only request
@@ -208,17 +219,17 @@ before restoring optimized delivery. CMS startup had no missing-Sharp warning.
 ## Cutover record (2026-11-28)
 
 Production delivery uses `https://media.lapuertahostels.co` with media editing
-enabled. Production, staging, preview, and E2E use separate Tigris buckets.
-All 265 production source objects were copied and SHA-256 verified. Final
-production verification covered 211 media records and preserved existing fields
-across all 16 collections. The previously pending display-dimensions migration
-updated 90 JPEG dimension pairs without changing timestamps or other fields.
+enabled. Production, staging, preview, and E2E use separate Tigris buckets. All
+265 production source objects were copied and SHA-256 verified. Final production
+verification covered 211 media records and preserved existing fields across all
+16 collections. The previously pending display-dimensions migration updated 90
+JPEG dimension pairs without changing timestamps or other fields.
 
 Before upload smoke tests, production held 574,595,658 original/legacy bytes in
-299 objects and 489,140,560 derivative bytes in 4,167 objects. Thirty-four legacy
-thumbnails were already missing from AWS and were reconstructed from unchanged
-originals at their recorded keys and dimensions. Repeated backfill generated
-zero outputs. Final verification peaked at 455,392 KiB RSS (445 MiB).
+299 objects and 489,140,560 derivative bytes in 4,167 objects. Thirty-four
+legacy thumbnails were already missing from AWS and were reconstructed from
+unchanged originals at their recorded keys and dimensions. Repeated backfill
+generated zero outputs. Final verification peaked at 455,392 KiB RSS (445 MiB).
 
 Preview verification covered all 91 media records, preserved existing fields
 across 18 collections, and generated zero outputs on repeat. Its 11 missing
@@ -228,11 +239,11 @@ and compared by document checksum, including IDs and relationships.
 
 Production desktop/mobile browsing, social JPEG delivery, immutable cache
 headers, stored derivative checksums, and video playback/range requests were
-verified through the public media domain. Browser requests contained no
-ImageKit or AWS S3 hosts. Retain the old services and credentials through
-**2026-12-12**, then follow the retirement checklist below. After editing resumes,
-use Tigris with original-file delivery for operational rollback; restoring the
-old database would discard newly edited content.
+verified through the public media domain. Browser requests contained no ImageKit
+or AWS S3 hosts. Retain the old services and credentials through **2026-12-12**,
+then follow the retirement checklist below. After editing resumes, use Tigris
+with original-file delivery for operational rollback; restoring the old database
+would discard newly edited content.
 
 ## Final retirement checklist
 

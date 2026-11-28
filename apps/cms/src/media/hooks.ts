@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import type { CollectionBeforeChangeHook } from "payload";
 import { readImageManifest } from "@lapuertahostels/payload-types";
 import { getOriginalObjectKey } from "../collections/media/migrate-display-dimensions";
-import { normalizePoint, optimizeImage } from "./optimize";
+import {
+  isOptimizableImageMimeType,
+  normalizePoint,
+  optimizeImage,
+} from "./optimize";
 import type { MediaStore } from "./storage";
 
 export function optimizeMedia(
@@ -26,7 +30,7 @@ export function optimizeMedia(
     }
     const mimeType =
       req.file?.mimetype ?? data.mimeType ?? originalDoc?.mimeType;
-    if (!mimeType?.startsWith("image/") || mimeType === "image/svg+xml") {
+    if (!isOptimizableImageMimeType(mimeType)) {
       data.imageVariants = null;
       return data;
     }
