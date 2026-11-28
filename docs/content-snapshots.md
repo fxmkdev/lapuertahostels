@@ -159,6 +159,11 @@ launch/start event alone never counts as a successful publication.
 4. Enable preview restoration only after staging validation. Confirm all
    existing previews pause, resume and invalidate their caches together.
 
+Use a snapshot published with the corrected `mediacategories` collection
+allowlist before enabling restoration. Snapshots produced with the former
+`media-categories` entry omit category documents and must be refreshed; a
+restore cannot recover documents absent from its source archive.
+
 Shared previews still affect one another through edits and application versions.
 The lifecycle lock prevents concurrent restores/migrations, not schema
 isolation. The repository-wide Fly deployment token remains privileged

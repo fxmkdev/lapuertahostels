@@ -8,7 +8,7 @@ const content = new Set([
   "banners",
   "redirects",
   "media",
-  "media-categories",
+  "mediacategories",
   "locale-configs",
   "globals",
   "payload-folders",

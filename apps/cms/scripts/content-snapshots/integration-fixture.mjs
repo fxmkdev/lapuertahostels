@@ -117,13 +117,18 @@ function createFixture() {
     target: client.db(targetName),
     reader: storage(env, "SNAPSHOT"),
     page: sourcePage(),
+    categories: [
+      { _id: new ObjectId(), name: "Production photos" },
+      { _id: new ObjectId(), name: "Unused production category" },
+    ],
     credentials: targetCredentials(),
     pendingMigration: "20260529_000000_optional_room_cta",
     createdBuckets: [],
   };
 }
 async function seedSource(context) {
-  const { source, page, s3, sourceBucket, pendingMigration } = context;
+  const { source, page, categories, s3, sourceBucket, pendingMigration } =
+    context;
   await source.collection("pages").insertOne(page);
   await source.collection("pages").createIndex({ "title.en": 1 });
   await source
@@ -132,7 +137,11 @@ async function seedSource(context) {
   await source
     .collection("globals")
     .insertOne({ globalType: "settings", siteName: "Production" });
-  await source.collection("media").insertOne({ filename: "photo.png" });
+  await source.collection("mediacategories").insertMany(categories);
+  await source.collection("media").insertOne({
+    filename: "photo.png",
+    category: categories[0]._id,
+  });
   await source
     .collection("payload-migrations")
     .insertMany(
@@ -178,6 +187,10 @@ async function seedTarget(context) {
   );
   await target.collection("pages").insertOne({ title: "stale" });
   await target.collection("brands").insertOne({ name: "absent from snapshot" });
+  await target.collection("mediacategories").insertMany([
+    { _id: context.categories[0]._id, name: "Stale target name" },
+    { _id: new ObjectId(), name: "Target-only category" },
+  ]);
   await target
     .collection("payload-locked-documents")
     .insertOne({ stale: true });
@@ -200,6 +213,7 @@ async function publishFixture(context) {
       "_pages_versions",
       "globals",
       "media",
+      "mediacategories",
       "pages",
       "payload-migrations",
     ].sort(),

@@ -35,6 +35,10 @@ test("content allowlist excludes credentials, sessions and future collections", 
   ])
     assert(!isContentCollection(name));
 });
+test("content allowlist uses the CMS MongoDB media category collection name", () => {
+  assert(isContentCollection("mediacategories"));
+  assert(!isContentCollection("media-categories"));
+});
 test("restoration requires an explicit enabled non-production target", () => {
   assert.doesNotThrow(() => assertTarget(env));
   assert.doesNotThrow(() =>

@@ -8,6 +8,23 @@ import { fileURLToPath } from "node:url";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { publish, restore, mongoTool } from "./snapshot.mjs";
 
+async function assertMediaCategories(db, context) {
+  assert.deepEqual(
+    await db.collection("mediacategories").find().sort({ _id: 1 }).toArray(),
+    await context.source
+      .collection("mediacategories")
+      .find()
+      .sort({ _id: 1 })
+      .toArray(),
+  );
+  const media = await db.collection("media").findOne({ filename: "photo.png" });
+  assert(media.category.equals(context.categories[0]._id));
+  assert.deepEqual(
+    await db.collection("mediacategories").findOne({ _id: media.category }),
+    context.categories[0],
+  );
+}
+
 export async function archiveExcludesAuth(context) {
   const { token, sourceName, baseUri, client, reader, manifest } = context;
 
@@ -32,6 +49,7 @@ export async function archiveExcludesAuth(context) {
       .map(({ name }) => name)
       .sort();
     assert.deepEqual(names, [...manifest.collections].sort());
+    await assertMediaCategories(client.db(inspection), context);
   } finally {
     await client.db(inspection).dropDatabase();
     await rm(dir, { recursive: true, force: true });
@@ -175,9 +193,15 @@ export async function restoreRecovery(context) {
     }),
   );
   await assertCredentials(context);
+  assert.equal(
+    await context.target.collection("mediacategories").countDocuments(),
+    0,
+  );
+  assert.equal(await context.target.collection("media").countDocuments(), 0);
   await restore(targetEnv, id);
   await assertRestoredContent(context);
   await assertRestoredMedia(context);
+  await assertMediaCategories(context.target, context);
   await assertCredentials(context);
 }
 export async function applyPendingMigration(context) {
@@ -211,5 +235,6 @@ export async function applyPendingMigration(context) {
       .countDocuments({ name: pendingMigration }),
     1,
   );
+  await assertMediaCategories(target, context);
   await assertCredentials(context);
 }

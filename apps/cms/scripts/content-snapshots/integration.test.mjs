@@ -13,7 +13,7 @@ test(
   async (t) => {
     await withIntegrationFixture(async (context) => {
       await t.test(
-        "published archive contains no production auth collections",
+        "published archive includes linked media categories and excludes production auth",
         () => cases.archiveExcludesAuth(context),
       );
       await t.test("failed export leaves latest unchanged", () =>
@@ -38,7 +38,7 @@ test(
         cases.rejectProduction(context),
       );
       await t.test(
-        "interrupted restore preserves users and keys and can be rerun",
+        "interrupted restore can be rerun with credentials and media categories preserved",
         () => cases.restoreRecovery(context),
       );
       await t.test(
