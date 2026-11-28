@@ -21,6 +21,96 @@ import {
 
 test.use({ actionTimeout: 15_000 });
 
+test("previews a never-published page and a draft-only pathname in iframe and popup", async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const cmsOrigin = new URL(process.env.CMS_BASE_URL!).origin;
+  const pathname = `/e2e/${createId()}`;
+  const result = await request.post(
+    `${cmsOrigin}/api/pages?draft=true&locale=en`,
+    {
+      data: {
+        _status: "draft",
+        brand: "puerta",
+        pathname,
+        title: "Private preview",
+        content: [
+          {
+            blockType: "Story",
+            heading: "Unpublished preview heading",
+            text: richTextRoot(paragraph(text("Draft body"))),
+          },
+        ],
+      },
+    },
+  );
+  expect(result.ok(), await result.text()).toBe(true);
+  const { doc } = await result.json();
+  const context = await createCookieContext(browser, cmsOrigin);
+  try {
+    const page = await context.newPage();
+    await page.goto(`${cmsOrigin}/admin/collections/pages/${doc.id}?locale=en`);
+    await page
+      .getByRole("button", { name: "Live Preview", exact: true })
+      .click();
+    const preview = page.frameLocator("#live-preview-iframe");
+    await expect(
+      preview.getByRole("heading", { name: "Unpublished preview heading" }),
+    ).toBeVisible({ timeout: 20_000 });
+    const popupPromise = page.waitForEvent("popup");
+    await page.getByTitle(/^Open in new window$/i).click();
+    const popup = await popupPromise;
+    await expect(
+      popup.getByRole("heading", { name: "Unpublished preview heading" }),
+    ).toBeVisible();
+    await popup.close();
+    const newPathname = `/e2e/${createId()}`;
+    expect(
+      (
+        await request.patch(
+          `${cmsOrigin}/api/pages/${doc.id}?draft=true&locale=en`,
+          { data: { _status: "draft", pathname: newPathname } },
+        )
+      ).ok(),
+    ).toBe(true);
+    await page.reload();
+    // Payload restores the open preview preference when reloading the editor.
+    await expect(
+      page.getByRole("button", { name: /^(Exit )?Live Preview$/ }),
+    ).toBeVisible();
+    const openPreview = page.getByRole("button", {
+      name: "Live Preview",
+      exact: true,
+    });
+    if (await openPreview.isVisible()) await openPreview.click();
+    await expect(page.locator("#live-preview-iframe")).toHaveAttribute(
+      "src",
+      new RegExp(newPathname),
+    );
+    await expect(
+      preview.getByRole("heading", { name: "Unpublished preview heading" }),
+    ).toBeVisible();
+    const publicPage = await request.get(
+      `${process.env.FRONTEND_BASE_URL}/en${newPathname}`,
+    );
+    expect(publicPage.status()).toBe(404);
+    const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
+    try {
+      const direct = await anonymous.request.get(
+        `${process.env.FRONTEND_BASE_URL}/en${newPathname}?preview=pages/${doc.id}`,
+      );
+      expect(direct.headers()["cache-control"]).toContain("no-store");
+      expect(await direct.text()).not.toContain("Unpublished preview heading");
+    } finally {
+      await anonymous.close();
+    }
+  } finally {
+    await context.close();
+  }
+});
+
 test("cookie-authenticated CMS populates cross-site iframe and popup previews without saving", async ({
   browser,
 }) => {
@@ -178,6 +268,7 @@ for (const target of ["banner", "footer", "common"] as const) {
     const banner =
       target === "banner"
         ? await create("banners", {
+            _status: "draft",
             message: "Saved unassigned banner",
             cta: { show: false },
           })

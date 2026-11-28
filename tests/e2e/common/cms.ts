@@ -11,6 +11,7 @@ import {
 } from "@lapuertahostels/payload-types";
 
 type BrandSeedDocument = {
+  _status: "published";
   _id: string;
   createdAt: string;
   footer: { linkGroups: [] };
@@ -73,6 +74,7 @@ export async function createPage(
     await database.collection<PageSeedDocument>("pages").insertOne({
       _id: pageId,
       ...localizedDocumentData,
+      _status: "published",
       createdAt: now,
       pathname: pathnames ?? {
         en: testPagePathname,
@@ -125,6 +127,7 @@ export async function createPuertaBrand() {
           id: "puerta",
         },
         $set: {
+          _status: "published",
           footer: { linkGroups: [] },
           logo: toObjectId(media.id),
           name: "La Puerta Hostels",
@@ -223,7 +226,12 @@ export async function initializeLocale() {
 export async function create(collection: string, content: object) {
   const result = await fetchCms(collection, {
     method: "POST",
-    body: JSON.stringify(content),
+    body: JSON.stringify({
+      ...content,
+      ...(["pages", "brands", "banners"].includes(collection)
+        ? { _status: "published" }
+        : {}),
+    }),
   });
 
   return result.doc;
@@ -238,7 +246,12 @@ export async function updateGlobal(
     `globals/${globalType}${locale ? `?locale=${locale}` : ""}`,
     {
       method: "POST",
-      body: JSON.stringify(content),
+      body: JSON.stringify({
+        ...content,
+        ...(["common", "footer"].includes(globalType)
+          ? { _status: "published" }
+          : {}),
+      }),
     },
   );
 
@@ -298,7 +311,7 @@ function getCmsDatabaseUri() {
   return (
     process.env.CMS_DATABASE_URI ??
     process.env.DATABASE_URI ??
-    "mongodb://localhost:27017/website-cms"
+    "mongodb://localhost:27017/website-cms?directConnection=true"
   );
 }
 
@@ -327,11 +340,32 @@ function localizeRichTextFields(value: unknown): unknown {
   if (isLexicalRichText(value)) {
     return localizeForAllLocales(value);
   }
+  if (
+    Object.keys(value).length &&
+    Object.keys(value).every((key) => key === "en" || key === "es")
+  )
+    return value;
 
   return Object.fromEntries(
     Object.entries(value).map(([key, childValue]) => [
       key,
-      localizeRichTextFields(childValue),
+      // Match the CMS's localized text helpers, including ordinary strings.
+      // Version collections enforce these shapes even when fixtures bypass publishing validation.
+      typeof childValue === "string" &&
+      [
+        "heading",
+        "name",
+        "title",
+        "caption",
+        "label",
+        "callToActionLabel",
+        "seoPageHeading",
+        "author",
+        "text",
+        "description",
+      ].includes(key)
+        ? localizeForAllLocales(childValue)
+        : localizeRichTextFields(childValue),
     ]),
   );
 }

@@ -65,6 +65,8 @@ export async function getPagesForPathname(
   });
   const result = await req.payload.find({
     collection: "pages",
+    draft: false,
+    overrideAccess: false,
     // Local API calls otherwise reset request fallback to the configured default.
     fallbackLocale,
     limit: 1,

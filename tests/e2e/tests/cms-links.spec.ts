@@ -130,9 +130,12 @@ async function savePage(page: BrowserPage, source: Page) {
   const saved = page.waitForResponse(
     (response) =>
       response.request().method() === "PATCH" &&
-      response.url().includes(`/api/pages/${source.id}`),
+      response.url().includes(`/api/pages/${source.id}`) &&
+      !new URL(response.url()).searchParams.has("draft"),
   );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Publish in English", exact: true })
+    .click();
   expect((await saved).ok()).toBeTruthy();
 }
 

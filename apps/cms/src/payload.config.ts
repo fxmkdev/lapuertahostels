@@ -17,6 +17,7 @@ import { AccommodationSelectorBlock } from "./blocks/accommodation-selector/conf
 import { footer } from "./globals/footer/config";
 import { additionalUiLabelFields } from "./ui-labels";
 import { frontendCacheInvalidationPlugin } from "./plugins/frontend-cache-invalidation";
+import { editorialDraftsPlugin } from "./common/editorial-drafts";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -68,6 +69,7 @@ export default buildConfig({
         { label: { en: "Azul", es: "Azul" }, value: "azul" },
       ],
     }),
+    editorialDraftsPlugin,
     frontendCacheInvalidationPlugin({
       url: process.env.FRONTEND_CACHE_INVALIDATION_URL,
       secret: process.env.CMS_CACHE_INVALIDATION_SECRET,

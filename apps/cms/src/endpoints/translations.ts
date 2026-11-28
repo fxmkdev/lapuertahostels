@@ -3,6 +3,7 @@ import type { Endpoint } from "payload";
 import { canManageContent } from "../common/access-control";
 import { getValueByPath } from "../common/utils";
 import { getTranslationTarget, isResponse } from "./translation-request";
+import { readTranslationDocument } from "./translation-document";
 
 export const translationsEndpoint: Endpoint = {
   handler: async (req) => {
@@ -19,19 +20,7 @@ export const translationsEndpoint: Endpoint = {
       return target;
     }
 
-    const data =
-      target.collection && target.id
-        ? await req.payload.findByID({
-            id: target.id,
-            collection: target.collection,
-            locale: "all",
-            req,
-          })
-        : await req.payload.findGlobal({
-            slug: target.global!,
-            locale: "all",
-            req,
-          });
+    const data = await readTranslationDocument(req, target);
 
     return new Response(
       JSON.stringify({ value: getValueByPath(data, target.fieldPath) }),

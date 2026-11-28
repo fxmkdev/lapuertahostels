@@ -14,6 +14,7 @@ import { showField } from "../../fields/show";
 import { textField } from "../../fields/text";
 import { contentGroup } from "../../groups";
 import { syncBrandHomeLink } from "./home-link";
+import { isDraftSave } from "../../common/editorial-drafts";
 import { resolveRootPathForLocale, rootPathField } from "./root-path";
 import { brandUsagesField } from "./usages";
 
@@ -98,8 +99,10 @@ export function Brands({
       {
         name: "id",
         type: "text",
+        // Payload creates an empty document when opening an autosaved editor.
+        defaultValue: () => crypto.randomUUID(),
         access: {
-          update: () => false,
+          update: ({ req }) => req.context.isRestoringVersion === true,
         },
         admin: {
           position: "sidebar",
@@ -370,18 +373,14 @@ export function Brands({
     ],
     hooks: {
       afterChange: [
-        async ({ doc, operation, previousDoc, req }) => {
+        async ({ doc, operation, req }) => {
+          if (isDraftSave(req, "brands")) return;
           if (operation !== "update") {
             return;
           }
 
-          if (
-            JSON.stringify(doc.rootPath) ===
-            JSON.stringify(previousDoc?.rootPath)
-          ) {
-            return;
-          }
-
+          // previousDoc may already contain the new root path from an autosaved draft.
+          // The synchronizer avoids writes when the published home page has not changed.
           await syncBrandHomeLink({ brandId: doc.id as string, req });
         },
       ],
