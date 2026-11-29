@@ -20,8 +20,19 @@ export async function verifyBrandContexts(
   });
   await expect(selector).toHaveValue("puerta");
   const widths = target === "footer" ? [872, 390] : [null];
-  if (target === "footer")
+  if (target === "footer") {
     await page.setViewportSize({ width: 1800, height: 1100 });
+    const zoom = page.locator(".live-preview-toolbar-controls__zoom");
+    await expect(
+      zoom.getByRole("button", { name: "50%", exact: true }),
+    ).toBeVisible();
+    // Measure the footer's actual breakpoints at an explicitly unscaled zoom.
+    await zoom.getByRole("button", { name: "50%", exact: true }).click();
+    await page.getByRole("button", { name: "100%", exact: true }).click();
+    await expect(
+      zoom.getByRole("button", { name: "100%", exact: true }),
+    ).toBeVisible();
+  }
   for (const width of widths) {
     if (width) {
       await page
