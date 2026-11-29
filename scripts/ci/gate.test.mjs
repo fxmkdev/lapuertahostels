@@ -5,6 +5,7 @@ import {
   frontendChecks,
   validate,
   validatePrerequisites,
+  validateMobilePrerequisites,
 } from "./gate.mjs";
 function fixture(frontend = false, cms = false, e2e = false) {
   const needs = Object.fromEntries(
@@ -41,6 +42,8 @@ function fixture(frontend = false, cms = false, e2e = false) {
   needs["e2e-tests"] = {
     result: frontend || cms || e2e ? "success" : "skipped",
   };
+  needs["mobile-checks"] = { result: "success" };
+  needs["snapshot-integration"] = { result: "success" };
   return needs;
 }
 test("docs-only intentional skips pass and do not deploy", () =>
@@ -135,4 +138,67 @@ test("missing change flags cannot silently skip validation", () => {
   const needs = fixture();
   delete needs["detect-changes"].outputs.types_changed;
   assert.throws(() => validate(needs), /Missing change flag/);
+});
+
+for (const name of ["mobile-checks", "snapshot-integration"]) {
+  test(`${name} is required even for docs-only changes and unexpected image rebuilds`, () => {
+    for (const result of ["failure", "cancelled", "skipped", undefined]) {
+      for (const rebuilt of [false, true]) {
+        const needs = fixture(rebuilt);
+        needs["frontend-build-push"].outputs.built = String(rebuilt);
+        needs["detect-changes"].outputs.frontend_changed = "false";
+        needs[name] = { result };
+        assert.throws(() => validate(needs), new RegExp(name));
+      }
+    }
+    const needs = fixture();
+    delete needs[name];
+    assert.throws(() => validate(needs), new RegExp(name));
+  });
+}
+test("mobile prerequisites require detection and CI without waiting on images or admission", () => {
+  const needs = fixture();
+  const mobile = {
+    "ci-tests": needs["ci-tests"],
+    "detect-changes": needs["detect-changes"],
+  };
+  assert.doesNotThrow(() => validateMobilePrerequisites(mobile));
+  for (const name of Object.keys(mobile)) {
+    for (const result of ["failure", "skipped", "cancelled", undefined]) {
+      assert.throws(
+        () => validateMobilePrerequisites({ ...mobile, [name]: { result } }),
+        /Required job/,
+      );
+    }
+  }
+  delete mobile["detect-changes"].outputs.force;
+  assert.throws(
+    () => validateMobilePrerequisites(mobile),
+    /Missing change flag/,
+  );
+});
+test("snapshot prerequisites require CMS but do not depend on frontend image preparation", () => {
+  const needs = fixture(false, true);
+  delete needs["frontend-build-push"];
+  assert.doesNotThrow(() => validatePrerequisites(needs, ["cms"]));
+  for (const name of [
+    "cms-build-push",
+    "ci-tests",
+    "version",
+    "admit-images",
+    "verify-cms-types",
+    "detect-changes",
+  ]) {
+    for (const result of ["failure", "skipped", "cancelled", undefined]) {
+      assert.throws(
+        () => validatePrerequisites({ ...needs, [name]: { result } }, ["cms"]),
+        /Required job/,
+      );
+    }
+  }
+  needs["detect-changes"].outputs.types_changed = "false";
+  needs["verify-cms-types"].result = "skipped";
+  assert.doesNotThrow(() => validatePrerequisites(needs, ["cms"]));
+  needs["admit-images"].outputs.current = "false";
+  assert.throws(() => validatePrerequisites(needs, ["cms"]), /not admitted/);
 });
