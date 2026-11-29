@@ -197,10 +197,11 @@ pnpm --filter @lapuertahostels/cms media
 
 Run maintenance with the same environment/credentials documented in the
 [content snapshot](../../docs/content-snapshots.md) and
-[media storage](../../docs/media-storage.md) runbooks. The image runs as UID/GID
-1001 (`nextjs:nodejs`); the standalone server's `.next` directory is writable by
-that user and temporary snapshot files use `/tmp`. Dependencies are fixed at
-build time, and runtime pnpm commands cannot automatically install dependencies.
+[media storage](../../docs/media-storage.md) runbooks. The image runs as UID
+1001 (`nextjs`). The standalone server's `.next` directory is owned by
+`nextjs:nodejs` and writable by that user; temporary snapshot files use `/tmp`.
+Dependencies are fixed at build time, and runtime pnpm commands cannot
+automatically install dependencies.
 
 Snapshot CI runs the complete `scripts/content-snapshots/*.test.mjs` suite in
 the built image against disposable MongoDB and S3 services. Its integration case
