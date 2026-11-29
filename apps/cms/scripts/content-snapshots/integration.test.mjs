@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { withIntegrationFixture } from "./integration-fixture.mjs";
 import * as cases from "./integration-cases.mjs";
+import * as history from "./integration-history.mjs";
 
 test(
   "real MongoDB/S3 export and restoration preserve environment credentials and recover from failures",
@@ -20,6 +21,10 @@ test(
         cases.exportFailure(context),
       );
       await t.test(
+        "unknown applied history fails before export or upload",
+        () => history.incompatiblePublication(context),
+      );
+      await t.test(
         "collections appearing during export fail before archive upload",
         () => cases.collectionChange(context),
       );
@@ -31,8 +36,8 @@ test(
         cases.corruptArtifact(context),
       );
       await t.test(
-        "incompatible migration and missing snapshot are rejected",
-        () => cases.incompatibleMigration(context),
+        "unknown history fails preflight and restore before target changes",
+        () => history.incompatibleMigration(context),
       );
       await t.test("production targets are rejected", () =>
         cases.rejectProduction(context),

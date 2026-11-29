@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { publish, restore, mongoTool } from "./snapshot.mjs";
+import { assertMigrationHistory } from "./integration-history.mjs";
 
 async function assertMediaCategories(db, context) {
   assert.deepEqual(
@@ -50,6 +51,7 @@ export async function archiveExcludesAuth(context) {
       .sort();
     assert.deepEqual(names, [...manifest.collections].sort());
     await assertMediaCategories(client.db(inspection), context);
+    await assertMigrationHistory(client.db(inspection), context.source);
   } finally {
     await client.db(inspection).dropDatabase();
     await rm(dir, { recursive: true, force: true });
@@ -126,19 +128,6 @@ export async function corruptArtifact(context) {
   }
 }
 
-export async function incompatibleMigration(context) {
-  const { targetEnv, target, reader, id, manifest } = context;
-
-  await reader.putJson(`snapshots/${id}/manifest.json`, {
-    ...manifest,
-    migrations: ["future-migration"],
-  });
-  await assert.rejects(restore(targetEnv, id), /incompatible/);
-  await reader.putJson(`snapshots/${id}/manifest.json`, manifest);
-  await assert.rejects(restore(targetEnv, "missing-snapshot"));
-  assert.equal((await target.collection("pages").findOne()).title, "stale");
-}
-
 export async function rejectProduction(context) {
   const { targetEnv, id } = context;
 
@@ -156,7 +145,7 @@ async function assertCredentials(context) {
   }
 }
 async function assertRestoredContent(context) {
-  const { source, target, page, manifest } = context;
+  const { source, target, page } = context;
   assert.deepEqual(
     await target.collection("pages").findOne(),
     await source.collection("pages").findOne(),
@@ -170,10 +159,7 @@ async function assertRestoredContent(context) {
     await target.collection("payload-locked-documents").countDocuments(),
     0,
   );
-  assert.equal(
-    (await target.collection("payload-migrations").findOne()).name,
-    manifest.migrations[0],
-  );
+  await assertMigrationHistory(target, source);
   assert(
     (await target.collection("pages").indexes()).some(
       ({ key }) => key["title.en"] === 1,
@@ -256,6 +242,7 @@ export async function applyPendingMigration(context) {
       .countDocuments({ name: pendingMigration }),
     1,
   );
+  await assertMigrationHistory(target, context.source, pendingMigration);
   await assertMediaCategories(target, context);
   await assertCredentials(context);
 }

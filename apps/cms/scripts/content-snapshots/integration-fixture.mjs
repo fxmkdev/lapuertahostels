@@ -9,6 +9,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { availableMigrations, preflight, publish } from "./snapshot.mjs";
 import { storage } from "./storage.mjs";
+import { retiredMigrations } from "./retired-migrations.mjs";
 
 const storageCredentials = {
   accessKeyId: "snapshot-test",
@@ -126,9 +127,28 @@ function createFixture() {
     createdBuckets: [],
   };
 }
+async function seedMigrationHistory({ source, pendingMigration }) {
+  const shipped = (await availableMigrations()).filter(
+    (name) => name !== pendingMigration,
+  );
+  await source.collection("payload-migrations").insertMany([
+    ...shipped.map((name) => ({ name, batch: 1 })),
+    ...retiredMigrations.map((name) => ({
+      name,
+      batch: 2,
+      createdAt: new Date("2025-07-19T00:00:00.000Z"),
+      updatedAt: new Date("2025-07-19T00:00:00.000Z"),
+    })),
+    ...[shipped[0], retiredMigrations[0]].map((name) => ({
+      name,
+      batch: 3,
+      metadata: { duplicate: true },
+    })),
+    { name: "development-only-history", batch: -1, metadata: { dev: true } },
+  ]);
+}
 async function seedSource(context) {
-  const { source, page, categories, s3, sourceBucket, pendingMigration } =
-    context;
+  const { source, page, categories, s3, sourceBucket } = context;
   await source.collection("pages").insertOne(page);
   await source.collection("pages").createIndex({ "title.en": 1 });
   await source
@@ -143,13 +163,7 @@ async function seedSource(context) {
     imageVariants: { variants: [{ key: "optimized/test.webp" }] },
     category: categories[0]._id,
   });
-  await source
-    .collection("payload-migrations")
-    .insertMany(
-      (await availableMigrations())
-        .filter((name) => name !== pendingMigration)
-        .map((name) => ({ name, batch: 1 })),
-    );
+  await seedMigrationHistory(context);
   for (const name of [
     "users",
     "api-keys",
@@ -214,10 +228,21 @@ async function seedTarget(context) {
   );
 }
 async function publishFixture(context) {
-  const { env, reader } = context;
+  const { env, reader, source } = context;
   context.id = await publish(env);
   context.manifest = await reader.json(`snapshots/${context.id}/manifest.json`);
   assert(!JSON.stringify(context.manifest).includes("must-never-export"));
+  assert.deepEqual(
+    context.manifest.migrations,
+    (
+      await source
+        .collection("payload-migrations")
+        .find({ batch: { $ne: -1 } })
+        .toArray()
+    )
+      .map(({ name }) => name)
+      .sort(),
+  );
   assert.deepEqual(
     [...context.manifest.collections].sort(),
     [
