@@ -35,6 +35,8 @@ vi.mock("./preview-bridge-handler", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  state.locale.code = "en";
+  state.preview.isLivePreviewing = true;
   state.preview.previewWindowType = "iframe";
   state.document = {
     id: "page-one",
@@ -84,18 +86,27 @@ test("starts at half zoom and preserves toolbar changes across preview updates",
   );
   expect(state.preview.setZoom).toHaveBeenCalledExactlyOnceWith(0.5);
 
-  // A user-selected zoom must survive content, locale, and preview-mode updates.
-  state.preview.setZoom.mockClear();
+  // A user-selected zoom must survive locale and preview-mode updates.
+  state.preview.setZoom(0.75);
   state.locale.code = "es";
   state.preview.previewWindowType = "popup";
   view.rerender(
     <LivePreviewBridge previewOrigin="https://preview.example.com" />,
   );
+  state.preview.isLivePreviewing = false;
+  view.rerender(
+    <LivePreviewBridge previewOrigin="https://preview.example.com" />,
+  );
+  state.preview.isLivePreviewing = true;
   state.preview.previewWindowType = "iframe";
   view.rerender(
     <LivePreviewBridge previewOrigin="https://preview.example.com" />,
   );
-  expect(state.preview.setZoom).not.toHaveBeenCalled();
+  expect(state.preview.setZoom.mock.calls).toEqual([[0.5], [0.75]]);
+
+  view.unmount();
+  render(<LivePreviewBridge previewOrigin="https://preview.example.com" />);
+  expect(state.preview.setZoom.mock.calls).toEqual([[0.5], [0.75], [0.5]]);
 });
 
 test.each(["footer", "common"])(
