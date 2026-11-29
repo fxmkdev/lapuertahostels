@@ -83,6 +83,13 @@ original-file refetches.
 
 ## Live preview authentication
 
+Live preview starts at 50% zoom so the embedded responsive preview can show a
+wider layout beside the editor. Change the zoom in the preview toolbar as
+needed; the selected zoom is retained while editing that document, including
+locale changes and reopening the preview. Opening another edit view starts at
+50% again. The responsive column breakpoints still depend on the preview
+viewport width.
+
 Pages, Brands, Banners, Footer, and Common register a nonvisual
 `LivePreviewBridge` before the document controls. It accepts population requests
 only from the active preview iframe or popup at the exact `LIVE_PREVIEW_URL`
