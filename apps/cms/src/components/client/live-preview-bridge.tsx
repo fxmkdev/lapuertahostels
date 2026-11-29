@@ -34,7 +34,13 @@ export function LivePreviewBridge({
     popupRef,
     url,
     loadedURL,
+    setZoom,
   } = useLivePreviewContext();
+
+  useEffect(() => {
+    // Set the starting zoom once per edit view, preserving later toolbar changes.
+    setZoom(0.5);
+  }, [setZoom]);
 
   useEffect(() => {
     if (

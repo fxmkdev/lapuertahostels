@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     loadedURL: "https://preview.example.com/page",
     iframeRef: { current: { contentWindow: {} } },
     popupRef: { current: {} },
+    setZoom: vi.fn(),
   },
   listen: vi.fn(),
   stop: vi.fn(),
@@ -34,6 +35,8 @@ vi.mock("./preview-bridge-handler", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  state.locale.code = "en";
+  state.preview.isLivePreviewing = true;
   state.preview.previewWindowType = "iframe";
   state.document = {
     id: "page-one",
@@ -75,6 +78,35 @@ test.each(["iframe", "popup"])(
 test("does not install a bridge for an unconfigured preview origin", () => {
   render(<LivePreviewBridge previewOrigin="https://other.example.com" />);
   expect(state.listen).not.toHaveBeenCalled();
+});
+
+test("starts at half zoom and preserves toolbar changes across preview updates", () => {
+  const view = render(
+    <LivePreviewBridge previewOrigin="https://preview.example.com" />,
+  );
+  expect(state.preview.setZoom).toHaveBeenCalledExactlyOnceWith(0.5);
+
+  // A user-selected zoom must survive locale and preview-mode updates.
+  state.preview.setZoom(0.75);
+  state.locale.code = "es";
+  state.preview.previewWindowType = "popup";
+  view.rerender(
+    <LivePreviewBridge previewOrigin="https://preview.example.com" />,
+  );
+  state.preview.isLivePreviewing = false;
+  view.rerender(
+    <LivePreviewBridge previewOrigin="https://preview.example.com" />,
+  );
+  state.preview.isLivePreviewing = true;
+  state.preview.previewWindowType = "iframe";
+  view.rerender(
+    <LivePreviewBridge previewOrigin="https://preview.example.com" />,
+  );
+  expect(state.preview.setZoom.mock.calls).toEqual([[0.5], [0.75]]);
+
+  view.unmount();
+  render(<LivePreviewBridge previewOrigin="https://preview.example.com" />);
+  expect(state.preview.setZoom.mock.calls).toEqual([[0.5], [0.75], [0.5]]);
 });
 
 test.each(["footer", "common"])(
