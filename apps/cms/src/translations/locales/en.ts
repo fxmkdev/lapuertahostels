@@ -246,6 +246,11 @@ export const en = {
       linkGroup: "Link Group {{ n }}",
     },
     translations: {
+      waitingForDraft: "Waiting for the draft to finish saving.",
+      savedAsDraft:
+        "Translations saved as draft. Review and publish when ready.",
+      contentChanged:
+        "Content changed while translating. Reload translations and try again.",
       autoTranslate: "Auto-Translate",
       autoTranslatedSuccessfully: "Auto-translated successfully",
       confirmAutoTranslate:

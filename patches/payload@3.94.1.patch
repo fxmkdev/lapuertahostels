@@ -1,3 +1,67 @@
+diff --git a/dist/collections/operations/findByID.js b/dist/collections/operations/findByID.js
+index 0b7b7d365b50e43ac8d220efb49b0dbc2f526e8c..d2b34d2c02a8e0b1c6f519a329ed09249b3ee3bc 100644
+--- a/dist/collections/operations/findByID.js
++++ b/dist/collections/operations/findByID.js
+@@ -216,7 +216,7 @@ export const findByIDOperation = async (incomingArgs)=>{
+         // /////////////////////////////////////
+         // Replace document with draft if available
+         // /////////////////////////////////////
+-        if (!shouldQueryDrafts && replaceWithVersion && hasDraftsEnabled(collectionConfig)) {
++        if (!args.data && !shouldQueryDrafts && replaceWithVersion && hasDraftsEnabled(collectionConfig)) {
+             result = await replaceWithDraftIfAvailable({
+                 accessResult,
+                 doc: result,
+diff --git a/dist/globals/operations/findOne.js b/dist/globals/operations/findOne.js
+index 6ad0924edad3dd569e59573d73ace223b7f59beb..05e3f841586fb07ccfd8cf25fd7b95aab44d1b7a 100644
+--- a/dist/globals/operations/findOne.js
++++ b/dist/globals/operations/findOne.js
+@@ -119,7 +119,7 @@ export const findOneOperation = async (args)=>{
+         // /////////////////////////////////////
+         // Replace document with draft if available
+         // /////////////////////////////////////
+-        if (replaceWithVersion && hasDraftsEnabled(globalConfig)) {
++        if (!args.data && replaceWithVersion && hasDraftsEnabled(globalConfig)) {
+             doc = await replaceWithDraftIfAvailable({
+                 accessResult,
+                 doc,
+diff --git a/dist/globals/operations/restoreVersion.js b/dist/globals/operations/restoreVersion.js
+index 2a4cc37ab4e5d30c352bacc5ed798188ae3f8c5a..e39851e2e302bb2039d04c3d1547ebe580804d8b 100644
+--- a/dist/globals/operations/restoreVersion.js
++++ b/dist/globals/operations/restoreVersion.js
+@@ -7,6 +7,7 @@ import { afterRead } from '../../fields/hooks/afterRead/index.js';
+ import { commitTransaction } from '../../utilities/commitTransaction.js';
+ import { initTransaction } from '../../utilities/initTransaction.js';
+ import { killTransaction } from '../../utilities/killTransaction.js';
++import { saveVersion } from '../../versions/saveVersion.js';
+ import { getRestoredStatusesToAuthorize } from '../../versions/getRestoredStatusesToAuthorize.js';
+ export const restoreVersionOperation = async (args)=>{
+     const { id, depth, draft, globalConfig, overrideAccess, populate, showHiddenFields } = args;
+@@ -108,7 +109,15 @@ export const restoreVersionOperation = async (args)=>{
+             req
+         });
+         let result = rawVersion.version;
+-        if (global) {
++        if (draft) {
++            result = await saveVersion({
++                global: globalConfig,
++                docWithLocales: result,
++                draft: true,
++                payload,
++                req
++            });
++        } else if (global) {
+             // Ensure updatedAt date is always updated
+             result.updatedAt = new Date().toISOString();
+             result = await payload.db.updateGlobal({
+@@ -117,7 +126,7 @@ export const restoreVersionOperation = async (args)=>{
+                 req
+             });
+             const now = new Date().toISOString();
+-            result = await payload.db.createGlobalVersion({
++            await payload.db.createGlobalVersion({
+                 autosave: false,
+                 createdAt: result.createdAt ? new Date(result.createdAt).toISOString() : now,
+                 globalSlug: globalConfig.slug,
 diff --git a/dist/globals/operations/update.js b/dist/globals/operations/update.js
 index 98afdcd21c41990ebc41c292f860d24c5bd05a9d..4ee7b1e18e704629501033b5f4ca8a8b5fef61ae 100644
 --- a/dist/globals/operations/update.js

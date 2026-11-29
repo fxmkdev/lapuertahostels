@@ -250,6 +250,11 @@ export const es: TranslationsObject = {
       linkGroup: "Grupo de enlaces {{ n }}",
     },
     translations: {
+      waitingForDraft: "Esperando a que se guarde el borrador.",
+      savedAsDraft:
+        "Traducciones guardadas como borrador. Revísalas y publícalas cuando estén listas.",
+      contentChanged:
+        "El contenido cambió durante la traducción. Recarga las traducciones e inténtalo de nuevo.",
       autoTranslate: "Auto-traducir",
       autoTranslatedSuccessfully: "Auto-traducido con éxito",
       confirmAutoTranslate:

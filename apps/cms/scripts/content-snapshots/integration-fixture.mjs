@@ -65,6 +65,7 @@ function sourcePage() {
   return {
     _id: new ObjectId(),
     title: { en: "Production content" },
+    pathname: { en: "/production", es: "/produccion" },
     createdAt: new Date(),
     binary: Buffer.from("BSON fidelity"),
     content: [{ blockType: "RoomList", rooms: [{ cta: { label: "Book" } }] }],
@@ -80,7 +81,7 @@ function createFixture() {
     snapshotBucket = `snapshots-${token}`;
   const env = {
     ...commonEnvironment,
-    DATABASE_URI: `${baseUri.replace(/\/$/, "")}/${sourceName}`,
+    DATABASE_URI: `${baseUri.replace(/\/$/, "")}/${sourceName}?directConnection=true&replicaSet=rs0`,
     SNAPSHOT_TARGET_DATABASE: targetName,
     SNAPSHOT_ENDPOINT: endpoint,
     SNAPSHOT_BUCKET: snapshotBucket,
@@ -89,13 +90,13 @@ function createFixture() {
   };
   const targetEnv = {
     ...env,
-    DATABASE_URI: `${baseUri.replace(/\/$/, "")}/${targetName}`,
+    DATABASE_URI: `${baseUri.replace(/\/$/, "")}/${targetName}?directConnection=true&replicaSet=rs0`,
     FLY_APP_NAME: "staging",
     DEPLOYMENT_ENVIRONMENT: "staging",
     SNAPSHOT_RESTORE_ENABLED: "true",
     MEDIA_STORAGE_BUCKET: targetBucket,
   };
-  const client = new MongoClient(baseUri);
+  const client = new MongoClient(baseUri, { directConnection: true });
   const s3 = new S3Client({
     endpoint,
     region: "auto",
@@ -118,18 +119,37 @@ function createFixture() {
     target: client.db(targetName),
     reader: storage(env, "SNAPSHOT"),
     page: sourcePage(),
+    legacyPage: {
+      _id: new ObjectId(),
+      pathname: { en: "/legacy", es: "/anterior" },
+      title: { en: "Legacy content", es: "Contenido anterior" },
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      updatedAt: new Date("2024-02-01T00:00:00Z"),
+    },
+    legacyFooter: {
+      _id: new ObjectId(),
+      globalType: "footer",
+      newsletter: { show: false, title: { en: "News", es: "Noticias" } },
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      updatedAt: new Date("2024-02-01T00:00:00Z"),
+    },
     categories: [
       { _id: new ObjectId(), name: "Production photos" },
       { _id: new ObjectId(), name: "Unused production category" },
     ],
     credentials: targetCredentials(),
     pendingMigration: "20260529_000000_optional_room_cta",
+    editorialMigration: "20261128_000000_editorial_drafts",
     createdBuckets: [],
   };
 }
-async function seedMigrationHistory({ source, pendingMigration }) {
+async function seedMigrationHistory({
+  source,
+  pendingMigration,
+  editorialMigration,
+}) {
   const shipped = (await availableMigrations()).filter(
-    (name) => name !== pendingMigration,
+    (name) => name !== pendingMigration && name !== editorialMigration,
   );
   await source.collection("payload-migrations").insertMany([
     ...shipped.map((name) => ({ name, batch: 1 })),
@@ -148,8 +168,16 @@ async function seedMigrationHistory({ source, pendingMigration }) {
   ]);
 }
 async function seedSource(context) {
-  const { source, page, categories, s3, sourceBucket } = context;
-  await source.collection("pages").insertOne(page);
+  const {
+    source,
+    page,
+    legacyPage,
+    legacyFooter,
+    categories,
+    s3,
+    sourceBucket,
+  } = context;
+  await source.collection("pages").insertMany([page, legacyPage]);
   await source.collection("pages").createIndex({ "title.en": 1 });
   await source
     .collection("_pages_versions")
@@ -157,6 +185,7 @@ async function seedSource(context) {
   await source
     .collection("globals")
     .insertOne({ globalType: "settings", siteName: "Production" });
+  await source.collection("globals").insertOne(legacyFooter);
   await source.collection("mediacategories").insertMany(categories);
   await source.collection("media").insertOne({
     filename: "photo.png",
