@@ -6,6 +6,17 @@ result retains **39 overrides and both patches**, removes **13 overrides**, and
 raises three retained pins to satisfy their consumers. The subsequent CMS editor
 timing fix adds the third local patch documented below.
 
+## Security floor follow-up, 2026-12-11
+
+The security batch in
+[PR #466](https://github.com/fxmkdev/lapuertahostels/pull/466) raises the
+retained glob, minimatch 10, Mongoose, and ws pins and adds guards for
+cross-spawn 7 and native minimatch 11 consumers. The inventory entries below
+record their updated advisory floors, consumers, and removal conditions. These
+floors supersede the November audit and compatibility notes; historical
+zero-advisory results below describe those earlier runs only. No other exception
+or local patch changes in this batch.
+
 ## Evidence and removal policy
 
 Sources are published npm manifests (linked by consumer/version below), registry
@@ -226,7 +237,22 @@ Consumers: [axios@1.20.0](https://registry.npmjs.org/axios/1.20.0) `^1.16.0`.
 Remove when every matching consumer requires `1.16.2` or a verified secure
 successor.
 
-### `glob` → `14.0.2`
+### `cross-spawn@7` → `7.1.1`
+
+Added on 2026-12-11. Consumers:
+[cross-env@10.1.0](https://registry.npmjs.org/cross-env/10.1.0),
+[eslint@9.39.4](https://registry.npmjs.org/eslint/9.39.4), and
+[eslint@10.4.0](https://registry.npmjs.org/eslint/10.4.0) each require `^7.0.6`.
+
+The guard covers Windows
+[argument injection](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) (fixed
+in `7.1.0`) and
+[command injection](https://github.com/advisories/GHSA-w3gc-668g-rf8f) (fixed in
+`7.1.1`). Remove only when all matching published constraints require `7.1.1` on
+the 7.x line or a verified secure successor excluding both affected ranges, or
+when no matching path remains. Development-only consumers still need the guard.
+
+### `glob` → `14.0.6`
 
 Latest stable: `14.0.6`.
 
@@ -235,7 +261,9 @@ Consumers:
 `^13.0.1`.
 
 [glob security fixes](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4). Remove
-when every matching consumer requires `14.0.2` or a verified secure successor.
+when every matching consumer requires `14.0.6` or a verified secure successor.
+The updated floor also covers
+[ignore patterns missing the brace expansion limit](https://github.com/advisories/GHSA-qxr8-q827-836c).
 
 ### `happy-dom` → `21.0.4`
 
@@ -306,9 +334,9 @@ Consumers:
 Remove when every matching consumer requires `3.1.5 on the 3.x line` or a
 verified secure successor.
 
-### `minimatch@10` → `11.0.1`
+### `minimatch@10` → `11.0.10`
 
-Latest stable: `11.0.9`.
+Security pin as of 2026-12-11: `11.0.10`.
 
 Consumers:
 [@eslint/config-array@0.23.5](https://registry.npmjs.org/@eslint/config-array/0.23.5)
@@ -323,10 +351,27 @@ Consumers:
 `^10.2.2`; [eslint@10.4.0](https://registry.npmjs.org/eslint/10.4.0) `^10.2.4`.
 
 [globparts amplification denial of service](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-Remove when every matching consumer requires `11.0.1` or a verified secure
-successor.
+The updated floor also covers
+[quadratic wildcard compilation](https://github.com/advisories/GHSA-cf2h-pxjq-68xw),
+[incorrect literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+and
+[matcher cache weighting bypass](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+Remove when every matching consumer excludes all affected ranges by requiring
+`11.0.10` or a verified secure successor. Keep the filesystem-routes patch until
+its separate removal conditions are met.
 
-### `mongoose` → `8.24.7`
+### `minimatch@11` → `11.0.10`
+
+Added on 2026-12-11. Consumer:
+[glob@14.0.6](https://registry.npmjs.org/glob/14.0.6) `^11.0.5`.
+
+This native 11.x path does not match the `minimatch@10` selector. Its constraint
+admits versions affected by the compilation, escaping, and cache advisories
+linked above. Remove only when every matching declaration excludes those ranges
+by requiring `11.0.10` or a verified secure successor, or when no matching path
+remains. A lockfile resolving a patched version is insufficient.
+
+### `mongoose` → `8.24.10`
 
 Latest stable: `9.12.3`.
 
@@ -337,8 +382,13 @@ Consumers:
 `>=5.11.10` (peer).
 
 [query/discriminator security fixes](https://github.com/advisories/GHSA-wr5m-5jph-8m96).
-Remove when every matching consumer requires `8.24.7 on the 8.x line` or a
-verified secure successor.
+The updated floor also covers
+[projection sanitization bypass](https://github.com/advisories/GHSA-xfcm-rmv3-crmq)
+and
+[filter sanitization bypass](https://github.com/advisories/GHSA-25v4-hrwm-qj9f).
+Remove when every matching declaration, including the broad peer, excludes all
+affected ranges by requiring `8.24.10` on the 8.x line or a verified secure
+successor. The adapter's exact `8.24.7` requirement still needs this override.
 
 ### `morgan` → `1.12.1`
 
@@ -547,7 +597,7 @@ Consumers:
 Remove when every matching consumer requires `8.1.6 on the 8.x line` or a
 verified secure successor.
 
-### `ws` → `8.21.1`
+### `ws` → `8.23.0`
 
 Latest stable: `8.23.0`.
 
@@ -559,8 +609,11 @@ Consumers:
 [storybook@10.6.2](https://registry.npmjs.org/storybook/10.6.2) `^8.21.1`.
 
 [WebSocket security fixes](https://github.com/advisories/GHSA-96hv-2xvq-fx4p).
-Remove when every matching consumer requires `8.21.0` or a verified secure
-successor.
+The updated floor also covers
+[unbounded automatic pong responses](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+Remove when every matching consumer, including OpenAI's optional peer, requires
+`8.23.0` on the 8.x line or a verified secure successor that excludes all
+affected ranges.
 
 ### `yaml@2.7.1` → `2.8.3`
 
