@@ -429,3 +429,13 @@ the current brand theme and Headless UI keyboard navigation (Left/Right,
 Home/End, and one tab stop in the tab list). Pin selection and tab selection
 stay in sync. Single-location maps omit the selector. The directions link
 retains the shared secondary action button style below the detail panel.
+
+## Docker build caching
+
+The image declares `APP_VERSION` immediately before injecting it into the app
+package, so version changes reuse the build-tool and dependency layers while
+still embedding the requested version in the React Router bundle. Injected
+workspace libraries are copied with their source before installation. All pnpm
+dependency operations use the same mounted `/pnpm/store`. See
+[CI build caches](../../docs/ci-build-reuse.md#dependency-and-docker-build-caches)
+for cache scopes and validation measurements.

@@ -112,10 +112,28 @@ the tested/deployed image pair. The reusable deployment workflow accepts
 optional `frontend_image` and `cms_image` inputs; manual Deploy keeps its
 version-tag fallback and existing interface.
 
-Docs-only changes with warm caches publish per-version image aliases but skip
-app checks, E2E, previews, staging deployment, and preview cleanup. Those
-aliases keep the existing manual Deploy interface usable from the docs-only
-revision. Cold or evicted image caches require app builds/validation.
+Application E2E, mobile Storybook/layout checks, and content-snapshot
+integration run in independent jobs. Mobile checks wait only for CI helper tests
+and change detection; they do not need images, registry access, or CMS
+credentials. Snapshot integration needs the immutable CMS image and its
+prerequisites, but never waits for the frontend image. Application E2E retains
+both immutable images and its existing affected-input/rebuild policy. Browser
+reports are uploaded separately as `playwright-report-application` and
+`playwright-report-mobile`.
+
+Mobile and snapshot checks run on every eligible Build, including docs-only
+changes. This deliberately preserves coverage when image reuse unexpectedly
+misses without making either suite wait for both image decisions. Both are
+required by `Build / Result`, including when application E2E intentionally
+skips. Each job fails explicitly on unsuccessful prerequisites; snapshot
+validation permits an intentional generated-types verification skip. The final
+gate still requires both image jobs, current admission, and every affected app
+check before validated-image promotion or deployment.
+
+Docs-only changes with warm image caches publish per-version image aliases but
+skip app checks, application E2E, previews, staging deployment, and preview
+cleanup. Those aliases keep the existing manual Deploy interface usable from the
+docs-only revision. Cold or evicted image caches require app builds/validation.
 
 Image-preparation job IDs and outputs remain stable; their check names now
 include the reusable workflow's `Prepare image` job. `Build / Result` retains
@@ -131,6 +149,42 @@ The image-preparation job summaries record changes, build/reuse decisions,
 required checks, tags, and resolved digests. To invalidate reuse after changing
 the fingerprint algorithm, increment the schema identifiers in the helpers
 together.
+
+## Dependency and Docker build caches
+
+The shared setup action requires an `installation-scope` matching the job's
+frozen-lockfile install: `root`, `frontend`, `cms`, `e2e`, or `mobile` (frontend
+plus E2E). Store cache keys include that scope, runner OS/architecture, Node
+major, the pinned pnpm version through package manifests, lockfile, workspace
+settings, registry configuration, and patches. There is no cross-scope restore
+fallback: a root-only version job cannot claim an app job's immutable cache key.
+Each scope warms independently; simultaneous first writers install the same
+subset before caching it. Only the pnpm store is cached, not `node_modules`.
+
+Both Docker builders configure `/pnpm/store` for all nested pnpm processes and
+mount that path for dependency installation and dependency-changing commands.
+CMS compilation also mounts the store. After its explicit frozen-lockfile
+installation, the CMS build stage disables pnpm's automatic repair installs;
+aligning the store alone stops duplicate downloads but still invokes an install
+before nested scripts. This setting is confined to the immutable Docker build
+and runtime, leaving normal development and CI dependency verification intact.
+Workspace library source is copied before installation so injected workspace
+packages contain actual source, rather than just manifests. Changing a library
+invalidates that dependency layer; changing only application source does not.
+
+`APP_VERSION` is declared immediately before its use. Frontend versions remain
+bundled during compilation; CMS versions are injected after compilation into the
+standalone package. Version-only changes can reuse dependency/tool layers, and
+CMS compilation itself. A dedicated BuildKit cache mount persists
+`apps/cms/.next/cache`, including Next's filesystem build cache. Reuse depends
+on the selected builder retaining its local cache; this does not transfer cache
+mounts between builders or add a remote cache service. The cache is excluded
+from the runtime image.
+
+The CMS image uses explicit standalone and maintenance files rather than the
+entire builder filesystem. See
+[CMS runtime maintenance](../apps/cms/README.md#docker-runtime-and-maintenance)
+for its supported command surface.
 
 ## Preview cleanup
 
@@ -249,6 +303,133 @@ The earlier revision passed E2E and deployed both preview apps successfully
 while the newer revision continued running, confirming that image requests do
 not cancel the deployment lifecycle.
 
-The CMS now uses Fly’s standard remote builder after repeated Depot image-export
-failures during the media migration. Frontend builds retain their app-scoped
-Depot cache. Cancellation handling and per-app build concurrency apply to both.
+The CMS disables Depot after repeated Depot image-export failures during the
+media migration. With the pinned Fly CLI, CI prefers a local Docker daemon when
+Depot is disabled; the hosted runner provides that daemon. Frontend builds
+retain their app-scoped Depot cache. Cancellation handling and per-app build
+concurrency apply to both.
+
+## First-batch performance validation (2026-11-28)
+
+The
+[baseline main Build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46190076987)
+and
+[first changed Build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46194373346)
+provide these hosted-run observations. Queue time is job creation to runner
+start; execution is runner start to job completion. Neither includes downstream
+deployment time. These are individual runs, not a controlled benchmark: builder
+load, registry transfers, and cache state can vary.
+
+| Measurement                        | Baseline                 | First changed run         |
+| ---------------------------------- | ------------------------ | ------------------------- |
+| CMS image-job queue                | 2m 46s                   | 3s                        |
+| CMS image-job execution            | 3m 18s                   | 2m 32s                    |
+| CMS image size reported by Fly     | 583 MB                   | 350 MB                    |
+| CMS dependency installation        | 24.5s                    | 8.4s                      |
+| Automatic install during CMS build | 10.3s / 842 downloads    | None                      |
+| CMS build command                  | 44.9s                    | 28.3s                     |
+| CMS image export                   | 48.1s                    | 26.3s                     |
+| Application E2E job execution      | 5m 25s (combined suites) | 3m 18s (application only) |
+| Application Playwright cases       | 40 passed, 1 skipped     | 40 passed, 1 skipped      |
+| Mobile Playwright cases            | 52 passed                | 52 passed                 |
+
+The first reported CMS image shrank by about 40%; that image job executed 46
+seconds faster. The much shorter queue is a separate observation, not an
+attributed optimization. Application E2E's job was 2m 07s shorter after moving
+mobile and snapshot work out, even though its application test command itself
+took longer (2m 16s versus 2m 04s). Independent jobs pull the CMS image
+separately, so the saved time is not simply the sum of the old serial commands.
+Mobile finished before either app's checks needed to complete.
+
+The first changed image exposed a missing root pnpm lockfile in the release
+maintenance command. Snapshot integration failed, `Build / Result` failed, and
+image promotion plus both deployments were skipped. The subsequent fix retains
+root pnpm metadata and adds a permanent runtime/media smoke check; no workspace
+write permissions were broadened.
+
+The new CMS cache was populated by generated-type verification, then restored by
+CMS checks in the same run: about 240 MB, with all 842 packages reused and zero
+downloads during the frozen install. The old shared cache was about 30 MB;
+baseline CMS verification reused 58 packages and downloaded 784. Cache keys also
+separate frontend, root, E2E, and mobile installations. A mobile command can
+still expand pnpm's verified workspace beyond its initial filtered install; its
+cache is saved only after the job completes. This batch does not change normal
+CI dependency-verification policy.
+
+Local ARM64 checks passed all 162 CI helper tests, all 52 mobile/layout tests,
+CMS lint/formatting, E2E typechecking, and the frontend Docker build. The
+production-only maintenance package passed its snapshot unit tests and a media
+CLI benchmark from a read-only workspace layout. Local Docker's disk initially
+filled; unused build cache was removed with operator approval. A CMS compile
+stalled locally, and local builds were heavily resource constrained. Those wall
+times are not used to predict hosted performance.
+
+The
+[corrected runtime build](https://github.com/fxmkdev/lapuertahostels/actions/runs/46195242822)
+reported 351 MB (about 40% below baseline), with a 3-second queue and 3m 17s
+image-job execution. Its build command took 36.5s without an automatic install;
+production maintenance packaging took 10.7s, and export took 35.3s. Thus the CMS
+image-size improvement reproduced, but the first run's overall CMS build-time
+improvement did not: this corrected cold build was effectively equal to
+baseline.
+
+The follow-up frontend image job took 1m 27s versus 1m 58s on the first changed
+run (baseline: 1m 43s). The requested app version changed between these runs;
+the native-pnpm and build-tool layers were cached. The dependency RUN still
+executed using cached packages. A local frontend rebuild also showed a cached
+dependency RUN after the version argument changed. These observations establish
+cache reuse where the builder retained it, not a general warm-build timing
+guarantee.
+
+The hosted CMS builds rebuilt their base and dependency layers and downloaded
+842 packages again on the follow-up; cross-run CMS layer/Next-cache reuse was
+not established during this initial validation. The December follow-up below
+tests cache retention separately. Builder selection is unchanged. No controlled
+full-CMS cold/source-only/version-only benchmark series or queue-time speedup is
+claimed.
+
+## CMS cache-retention probe (2026-12-11)
+
+An isolated
+[build-only diagnostic run](https://github.com/fxmkdev/lapuertahostels/actions/runs/48863304619)
+used the unchanged CMS image helper from PR head
+`0919421cb9059e1c7acd5fc42b05e3dc5d770213`, Fly CLI 0.5.11, the existing per-app
+concurrency lock, and three separate GitHub-hosted runners. A small Dockerfile
+replaced compilation with an invariant layer and markers in the actual
+`pnpm-store` and `cms-next-cache` mounts. The second build changed only the late
+version argument; the third changed a copied source file while keeping that
+version. Every build was forced, bypassing whole-image registry reuse. Unique
+diagnostic tags were published; no validated-image promotion or application
+deployment ran.
+
+| Probe         | Queue | Job execution | Build/push/alias step |
+| ------------- | ----- | ------------- | --------------------- |
+| Initial       | 41s   | 38s           | 17s                   |
+| Version only  | 2s    | 23s           | 11s                   |
+| Source change | 3s    | 43s           | 17s                   |
+
+Queue is job creation to runner start; execution is runner start to completion.
+These small-probe timings measure setup and image handling, not full CMS build
+performance, and do not establish a speed improvement.
+
+The unchanged layer executed again on both subsequent runners. Both mounts were
+empty, with no marker from the preceding build. Thus Docker layers, the pnpm
+build store, and the Next build-cache mount do **not** survive runner
+replacement in the current CMS build path. This is a measured negative result,
+not an unverified potential speedup. The probe tests storage retention; it does
+not measure actual CMS compilation or Next incremental-build performance.
+
+The pinned CLI's
+[deployment code](https://github.com/superfly/flyctl/blob/v0.5.11/internal/command/deploy/deploy_build.go#L91-L98)
+passes CI status as the local-Docker preference, and its
+[daemon selection](https://github.com/superfly/flyctl/blob/v0.5.11/internal/build/imgsrc/docker.go#L184-L220)
+uses the available local daemon when Depot is disabled. The CMS helper sets
+`--depot=false` without `--remote-only`. Therefore these builds use the
+temporary runner's Docker daemon, rather than a persistent Fly builder. There is
+no separate remote-builder acquisition interval in these probes.
+
+The Dockerfile cache mounts and late version argument remain useful when a
+builder retains cache, but this CI path needs persistent storage or explicit
+cache transport to benefit across runners. Changing builder selection or adding
+cache transport remains outside this batch. The separate, scope-keyed pnpm cache
+used by ordinary CI jobs is unaffected.
