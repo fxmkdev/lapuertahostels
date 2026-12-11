@@ -303,9 +303,11 @@ The earlier revision passed E2E and deployed both preview apps successfully
 while the newer revision continued running, confirming that image requests do
 not cancel the deployment lifecycle.
 
-The CMS now uses Fly’s standard remote builder after repeated Depot image-export
-failures during the media migration. Frontend builds retain their app-scoped
-Depot cache. Cancellation handling and per-app build concurrency apply to both.
+The CMS disables Depot after repeated Depot image-export failures during the
+media migration. With the pinned Fly CLI, CI prefers a local Docker daemon when
+Depot is disabled; the hosted runner provides that daemon. Frontend builds
+retain their app-scoped Depot cache. Cancellation handling and per-app build
+concurrency apply to both.
 
 ## First-batch performance validation (2026-11-28)
 
@@ -381,7 +383,53 @@ guarantee.
 
 The hosted CMS builds rebuilt their base and dependency layers and downloaded
 842 packages again on the follow-up; cross-run CMS layer/Next-cache reuse was
-not established. The cache mounts support persistent BuildKit builders, but
-retention on the currently selected CMS builder remains a limitation. Builder
-selection is unchanged. No controlled cold/source-only/version-only benchmark
-series or queue-time speedup is claimed.
+not established during this initial validation. The December follow-up below
+tests cache retention separately. Builder selection is unchanged. No controlled
+full-CMS cold/source-only/version-only benchmark series or queue-time speedup is
+claimed.
+
+## CMS cache-retention probe (2026-12-11)
+
+An isolated
+[build-only diagnostic run](https://github.com/fxmkdev/lapuertahostels/actions/runs/48863304619)
+used the unchanged CMS image helper from PR head
+`0919421cb9059e1c7acd5fc42b05e3dc5d770213`, Fly CLI 0.5.11, the existing per-app
+concurrency lock, and three separate GitHub-hosted runners. A small Dockerfile
+replaced compilation with an invariant layer and markers in the actual
+`pnpm-store` and `cms-next-cache` mounts. The second build changed only the late
+version argument; the third changed a copied source file while keeping that
+version. Every build was forced, bypassing whole-image registry reuse. Unique
+diagnostic tags were published; no validated-image promotion or application
+deployment ran.
+
+| Probe         | Queue | Job execution | Build/push/alias step |
+| ------------- | ----- | ------------- | --------------------- |
+| Initial       | 41s   | 38s           | 17s                   |
+| Version only  | 2s    | 23s           | 11s                   |
+| Source change | 3s    | 43s           | 17s                   |
+
+Queue is job creation to runner start; execution is runner start to completion.
+These small-probe timings measure setup and image handling, not full CMS build
+performance, and do not establish a speed improvement.
+
+The unchanged layer executed again on both subsequent runners. Both mounts were
+empty, with no marker from the preceding build. Thus Docker layers, the pnpm
+build store, and the Next build-cache mount do **not** survive runner
+replacement in the current CMS build path. This is a measured negative result,
+not an unverified potential speedup. The probe tests storage retention; it does
+not measure actual CMS compilation or Next incremental-build performance.
+
+The pinned CLI's
+[deployment code](https://github.com/superfly/flyctl/blob/v0.5.11/internal/command/deploy/deploy_build.go#L91-L98)
+passes CI status as the local-Docker preference, and its
+[daemon selection](https://github.com/superfly/flyctl/blob/v0.5.11/internal/build/imgsrc/docker.go#L184-L220)
+uses the available local daemon when Depot is disabled. The CMS helper sets
+`--depot=false` without `--remote-only`. Therefore these builds use the
+temporary runner's Docker daemon, rather than a persistent Fly builder. There is
+no separate remote-builder acquisition interval in these probes.
+
+The Dockerfile cache mounts and late version argument remain useful when a
+builder retains cache, but this CI path needs persistent storage or explicit
+cache transport to benefit across runners. Changing builder selection or adding
+cache transport remains outside this batch. The separate, scope-keyed pnpm cache
+used by ordinary CI jobs is unaffected.
