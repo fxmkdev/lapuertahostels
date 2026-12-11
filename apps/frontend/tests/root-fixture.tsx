@@ -20,6 +20,7 @@ import { richTextRoot } from "@lapuertahostels/rich-text";
 import { brand as makeBrand } from "../app/common/cms-data.builders";
 import App, { ErrorBoundary, Layout, links, meta } from "../app/root";
 import type { loader } from "../app/root";
+import type { SerializeFromLoader } from "../app/common/types";
 
 type Framework = Omit<EntryContext, "branches" | "staticHandlerContext">;
 
@@ -41,7 +42,7 @@ await i18n.init({
   },
 });
 
-type RootData = Awaited<ReturnType<typeof loader>>;
+type RootData = SerializeFromLoader<typeof loader>;
 
 export function makeData(): RootData {
   const brand = makeBrand({

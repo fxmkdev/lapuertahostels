@@ -1,5 +1,92 @@
 # CMS
 
+## Drafts, autosave, and publishing
+
+Pages, Brands, Banners, Common, and Footer use Payload's native
+[Versions](https://payloadcms.com/docs/versions/overview),
+[Drafts](https://payloadcms.com/docs/versions/drafts), and
+[Autosave](https://payloadcms.com/docs/versions/autosave). Edits save as drafts
+after an 800 ms debounce; wait for the saved indicator before closing the
+editor. New page editors start with an empty draft, so a brand can be chosen
+before its first complete save. Required fields are validated when publishing,
+while drafts may remain incomplete.
+
+New brands receive an ID automatically so Payload can create their initial
+draft. Existing brand IDs and IDs supplied when creating content through the API
+are preserved.
+
+The primary button publishes the active language. Its secondary menu can publish
+all locales. Payload still shares nonlocalized fields, including page layout and
+block order, across languages; publishing one language does not isolate those
+structural changes. Experimental localized publication status is disabled.
+Editors and admins retain publishing access. Media, redirects, locale
+configuration, operational Settings, users, and API keys retain their existing
+save workflow.
+
+Use Payload's Versions view to compare and restore previous content, or use
+Revert to Published to discard the current draft. The limit is 100 versions per
+document/global. Autosaves use Payload's coalesced autosave versions; history is
+not a permanent record of every keystroke. Published content remains on the
+website while newer drafts are being edited. Unpublishing removes content from
+public reads, so unpublish shared globals only when their absence is intended.
+
+The Payload dependency patch fixes global Restore as Draft to save only a draft
+version and leave the published global unchanged. Its normal restore response
+also returns the restored document rather than the version-storage envelope. The
+patch also keeps explicit live-preview form data authoritative when requesting
+draft relationship population; stored drafts must not replace those unsaved
+edits.
+
+### Translations
+
+Open Translations after any active save finishes. On editorial content, opening
+the drawer flushes the source draft through Payload without requiring Publish.
+The comparison shows actual saved draft values in every language, without locale
+fallback filling missing translations. Auto-Translate retains the existing
+language selection and overwrite warning, and writes generated text as drafts.
+Review the target languages and publish them explicitly when ready.
+
+Translation requests complete before selected results are committed together in
+one database transaction. Source/target revision conflicts return HTTP 409 and
+require reloading translations before retrying. Provider or database failures
+leave the selected translations unchanged. Media translations retain their
+normal save behavior. MongoDB must support transactions: the local and E2E
+Compose services initialize a single-node replica set. Host-side connections use
+`directConnection=true`; the production database must also be a replica set.
+
+### Preview and rollout
+
+Live Preview supports never-published pages and draft-only pathname changes in
+both the iframe and popup. The website initially serves an empty, uncached,
+non-indexable shell; the existing origin- and window-bound CMS bridge populates
+it using the editor's CMS session. A preview URL alone grants no draft access.
+The frontend API key and anonymous API requests can read published content only;
+version history is restricted to CMS editors/admins and the privileged test
+role.
+
+Draft saves do not create redirects, synchronize public home links, or clear
+website caches. Publishing compares pathnames with the previous published
+document, creates redirects for changed languages, synchronizes the public home
+link without publishing pending brand edits, and invalidates caches after
+commit. Unpublishing, deleting, and restoring published content also invalidate
+caches.
+
+The normal release migration `20261128_000000_editorial_drafts` initializes
+existing editorial content as published and seeds its first version. It
+preserves IDs, timestamps, translations, legacy content, and existing
+publication/history state, and is safe to retry. It does not run editorial
+validation or publish-time hooks. A successful initialization requests one cache
+invalidation after commit. Code rollback keeps this additive publication
+metadata and version history. Deploy the CMS and website together; do not remove
+the migration or version collections when reverting application code.
+
+The MongoDB adapter waits for Mongoose's background collection/index
+initialization to settle before startup completes, so transactional migrations
+cannot race catalog changes. Payload's existing index creation and error
+handling are preserved. Cache invalidation is registered when the database
+adapter is initialized; it also works in Payload's migration CLI, which
+deliberately skips `onInit` hooks.
+
 ## Type checking
 
 Generate the admin import map, then run
@@ -45,11 +132,11 @@ Query string and Anchor share a row on wide screens and stack on narrow screens.
 Each field has an info button with more detail, available by hover, keyboard
 focus, or tap; press Escape or move focus away to close it.
 
-Suggestions use Element IDs from the target page's saved hero and content
-blocks. Save anchor changes on the target page, then reopen the link editor to
-refresh suggestions. Existing fragments remain unchanged even if an anchor is
-renamed or deleted, the target page changes, or suggestions cannot load.
-Renaming an Element ID does not update incoming links automatically.
+Suggestions use Element IDs from the target page's latest saved draft hero and
+content blocks. Wait for its autosave, then reopen the link editor to refresh
+suggestions. Existing fragments remain unchanged even if an anchor is renamed or
+deleted, the target page changes, or suggestions cannot load. Renaming an
+Element ID does not update incoming links automatically.
 
 The selector is shared by structured links and rich-text internal links.
 Fragments remain plain strings; no content migration is needed.

@@ -14,6 +14,20 @@ services:
       - "27017:27017"
     command:
       - --storageEngine=wiredTiger
+      - --replSet=rs0
+      - --bind_ip_all
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'try { rs.status(); quit(db.hello().isWritablePrimary ? 0 : 1) } catch
+          { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]});
+          quit(1) }'
+      interval: 2s
+      timeout: 10s
+      retries: 30
     volumes:
       - data:/data/db
     logging:

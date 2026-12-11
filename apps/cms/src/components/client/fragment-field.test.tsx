@@ -132,6 +132,7 @@ it("loads nested target-page anchors without changing an existing fragment", asy
   expect(request.pathname).toBe("/cms-api/pages/page-a");
   expect(Object.fromEntries(request.searchParams)).toEqual({
     depth: "0",
+    draft: "true",
     locale: "en",
     "select[hero]": "true",
     "select[content]": "true",
