@@ -371,7 +371,7 @@ linked above. Remove only when every matching declaration excludes those ranges
 by requiring `11.0.10` or a verified secure successor, or when no matching path
 remains. A lockfile resolving a patched version is insufficient.
 
-### `mongoose` → `8.24.10`
+### `mongoose` → `9.13.6`
 
 Latest stable: `9.12.3`.
 
@@ -673,8 +673,8 @@ successor.
 
 | Patch                                                                                   | Published upstream evidence and purpose                                                                                                                                                                                                                                                                                                                            | Removal condition                                                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Payload 3.94.1](../patches/payload@3.94.1.patch)                                       | [Latest published Payload](https://registry.npmjs.org/payload/3.94.1) still omits `overrideAccess` from `beforeChangeArgs` in `dist/globals/operations/update.js`. Forwarding the caller's value allows trusted global initialization and relationship validation without changing anonymous access policy.                                                        | A published compatible release forwards `overrideAccess` at this call site, and fresh-database initialization plus denied anonymous locale/global access pass without the patch.                                     |
-| [Payload UI 3.94.1](../patches/@payloadcms__ui@3.94.1.patch)                            | Shipped `useIntersect` reads only the first queued intersection entry. A batched non-intersecting entry followed by an intersecting entry can leave lazy CTA field bodies empty. The patch consumes the latest entry in both the standalone hook and client bundle. [Reproduction and validation in PR #429](https://github.com/fxmkdev/lapuertahostels/pull/429). | A published compatible release consumes the latest entry in both shipped implementations, and the batch regression plus CMS layout/help and structured/rich-text anchor persistence tests pass without the patch.    |
+| [Payload 3.97.0](../patches/payload@3.97.0.patch)                                       | [Latest published Payload](https://registry.npmjs.org/payload/3.94.1) still omits `overrideAccess` from `beforeChangeArgs` in `dist/globals/operations/update.js`. Forwarding the caller's value allows trusted global initialization and relationship validation without changing anonymous access policy.                                                        | A published compatible release forwards `overrideAccess` at this call site, and fresh-database initialization plus denied anonymous locale/global access pass without the patch.                                     |
+| [Payload UI 3.97.0](../patches/@payloadcms__ui@3.97.0.patch)                            | Shipped `useIntersect` reads only the first queued intersection entry. A batched non-intersecting entry followed by an intersecting entry can leave lazy CTA field bodies empty. The patch consumes the latest entry in both the standalone hook and client bundle. [Reproduction and validation in PR #429](https://github.com/fxmkdev/lapuertahostels/pull/429). | A published compatible release consumes the latest entry in both shipped implementations, and the batch regression plus CMS layout/help and structured/rich-text anchor persistence tests pass without the patch.    |
 | [React Router filesystem routes 8.5.2](../patches/@react-router__fs-routes@8.5.2.patch) | [Latest published filesystem routes](https://registry.npmjs.org/@react-router/fs-routes/8.5.2) still imports `makeRe` from minimatch. The secure minimatch 11 override removes that API; the patch uses supported `filter` matching. [Tracking issue #423](https://github.com/fxmkdev/lapuertahostels/issues/423).                                                 | A published compatible release supports secure minimatch without this patch, and route type generation, production build, and route/ignore matching pass. Never restore vulnerable minimatch 10 to remove the patch. |
 
 Recheck published tarballs, not only a merged upstream change or release notes.
@@ -797,3 +797,35 @@ The first browser attempt could only run global setup because the exact
 Playwright headless-shell revision was absent. Installing that revision in a
 temporary directory allowed the full suite above to pass; no browser or timeout
 configuration was committed.
+
+## MongoDB security migration, 2026-12-17
+
+Dependabot alerts #421–#428 cover three MongoDB driver advisories:
+[SRV validation](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c),
+[timeout reply isolation](https://github.com/advisories/GHSA-77w5-j825-v4qm),
+and
+[OIDC environment confusion](https://github.com/advisories/GHSA-c5cf-gf4q-92vj).
+The common patched floor is MongoDB **7.9.0**.
+
+Upgrade the Payload packages together to **3.97.0**, whose MongoDB adapter
+declares Mongoose **9.13.6** and MongoDB `~7.9`, rather than forcing a driver
+major beneath Mongoose 8. The Mongoose override is now **9.13.6**; this
+supersedes the historical Mongoose 8 inventory above. Remove it once all
+consumers naturally resolve a secure version. Direct CMS and E2E driver
+dependencies use 7.9.0, and CMS BSON uses the driver's BSON 7 family so ObjectId
+values remain compatible across translation and database operations.
+
+Retain and rebase the Payload core and UI patches on 3.97.0: global hook access
+forwarding, external upload byte lengths, URL default-port restrictions, crop
+visibility, zero focal coordinates, and latest queued intersection entries. The
+UI bundle changes require equivalent fixes against the newly shipped symbols.
+The React Router patch is unchanged. Track the coordinated migration in
+[issue #465](https://github.com/fxmkdev/lapuertahostels/issues/465).
+
+The audit also identified newly published advisories for
+[semver range parsing](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) and
+[Vite development servers](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+Keep semver 6 and 7 on their patched lines (6.3.2 and 7.8.6), and advance the
+existing Vite 8 override to 8.1.7. Remove these overrides when all upstream
+consumers resolve patched versions. Payload 3.97.0 release-age exclusions are
+version-specific exceptions generated by pnpm for this security upgrade.
