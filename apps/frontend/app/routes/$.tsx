@@ -17,9 +17,14 @@ import { PAGE_DEPTH } from "~/cms-data";
 import { getSettings, tryGetLocalizedPathname } from "~/cms-data.server";
 import type { LocaleConfig } from "@lapuertahostels/payload-types";
 import { getLanguageSuggestion } from "~/language-suggestion.server";
+import { buildStructuredData } from "~/common/structured-data";
 
-export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
-  if (!loaderData) throw new Error("No loader data");
+export const meta: MetaFunction<typeof loader> = ({
+  loaderData,
+  matches,
+  error,
+}) => {
+  if (error || !loaderData) return [];
 
   const rootLoaderData = matches.find((m) => m.id === "root")
     ?.loaderData as SerializeFromLoader<typeof rootLoader>;
@@ -28,8 +33,22 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
   const parentMeta = matches.flatMap((match) => match.meta ?? []);
 
   const description = loaderData.content.seo?.description ?? "";
+  const structuredData = loaderData.includeStructuredData
+    ? buildStructuredData({
+        page: loaderData.content,
+        brand: rootLoaderData.brand,
+        parentBrand: rootLoaderData.allBrands.find((b) => b.id === "puerta"),
+        footer: rootLoaderData.footer,
+        canonicalUrl: loaderData.canonicalUrl,
+        locale: rootLoaderData.locale,
+        publishedLocaleCodes: loaderData.publishedLocaleCodes,
+        mediaBaseUrl: rootLoaderData.environment.mediaBaseUrl,
+        mediaUseDerivatives: rootLoaderData.environment.mediaUseDerivatives,
+      })
+    : undefined;
   return [
     ...parentMeta,
+    ...(structuredData ? [{ "script:ld+json": structuredData }] : []),
     ...loaderData.alternateUrls.map((alternateUrl) => ({
       tagName: "link",
       rel: "alternate",
@@ -98,23 +117,18 @@ function getTwitterCardImageMeta(
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
-  if (!image) {
-    return [];
-  }
-
-  if (typeof image !== "object") {
-    throw new Error("Invalid image");
-  }
+  const social = getSocialImage(
+    image,
+    rootLoaderData.environment.mediaBaseUrl,
+    "twitter",
+    rootLoaderData.environment.mediaUseDerivatives,
+  );
+  if (!social) return [];
 
   return [
     {
       name: "twitter:image",
-      content: getSocialImage(
-        image,
-        rootLoaderData.environment.mediaBaseUrl,
-        "twitter",
-        rootLoaderData.environment.mediaUseDerivatives,
-      ).url,
+      content: social.url,
     },
     {
       name: "twitter:image:alt",
@@ -128,13 +142,6 @@ function getOpenGraphImageMeta(
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
-  if (!image) {
-    return [];
-  }
-
-  if (typeof image !== "object") {
-    throw new Error("Invalid image");
-  }
 
   const social = getSocialImage(
     image,
@@ -142,6 +149,7 @@ function getOpenGraphImageMeta(
     "opengraph",
     rootLoaderData.environment.mediaUseDerivatives,
   );
+  if (!social) return [];
 
   return [
     {
@@ -187,9 +195,16 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
     settings.publishedLocales.fallbackLocale as LocaleConfig
   ).id;
 
+  const canonicalUrl = getCanonicalRequestUrl(request, url);
+  canonicalUrl.search = "";
+  canonicalUrl.hash = "";
+
   return {
     origin: requestUrl.origin,
-    canonicalUrl: getCanonicalRequestUrl(request, url).href,
+    canonicalUrl: canonicalUrl.href,
+    includeStructuredData:
+      !requestUrl.searchParams.has("preview") &&
+      !settings.maintenanceScreen?.show,
     pageUrl,
     dataPath,
     content,
