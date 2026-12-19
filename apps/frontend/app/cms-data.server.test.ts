@@ -64,6 +64,54 @@ const contentKey = () =>
   [...values.keys()].find((key) => key.endsWith(":pages:about:en"))!;
 
 describe("CMS data cache", () => {
+  test("a missing alternate is looked up once per visit and a later 503 keeps the cached page available", async () => {
+    vi.stubEnv("CANONICAL_HOSTNAME", "www.example.com");
+    vi.stubEnv("SESSION_SECRET", "test");
+    const { loader } = await import("./routes/$");
+    const settings = {
+      publishedLocales: {
+        publishedLocales: [
+          { id: "en", displayLabel: "English" },
+          { id: "es", displayLabel: "Español" },
+        ],
+        fallbackLocale: { id: "en" },
+      },
+    };
+    const spanishLookup = vi
+      .fn()
+      .mockResolvedValueOnce(json({}, 404))
+      .mockResolvedValueOnce(json({}, 503));
+    fetchMock.mockImplementation(async (url: URL) => {
+      if (url.pathname === "/api/globals/settings") return json(settings);
+      if (url.pathname === "/api/pages") return json({ docs: [oldPage] });
+      if (url.pathname === "/api/pages/localized-pathname") {
+        if (url.searchParams.get("locale") === "es") return spanishLookup();
+        return json({ localizedPathname: "/about" });
+      }
+      throw new Error("Unexpected CMS call: " + url);
+    });
+    const url = new URL("https://www.example.com/en/about");
+    const visit = () =>
+      loader({
+        request: new Request(url, { headers: { "Accept-Language": "es" } }),
+        url,
+      } as Parameters<typeof loader>[0]);
+    const warm = await visit();
+    expect(spanishLookup).toHaveBeenCalledTimes(1);
+    fetchMock.mockClear();
+    const cached = await visit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(spanishLookup).toHaveBeenCalledTimes(2);
+    for (const data of [warm, cached]) {
+      expect(data.content).toEqual(oldPage);
+      expect(data.languageSuggestion).toBeUndefined();
+      expect(data.alternateUrls).toEqual([
+        { hrefLang: "en", href: url.href },
+        { hrefLang: "x-default", href: url.href },
+      ]);
+    }
+  });
+
   test("isolates exact-language destination lookups from fallback pathnames", async () => {
     const request = new Request("https://www.example.com/en/about");
     fetchMock.mockResolvedValueOnce(json({ localizedPathname: "/about" }));

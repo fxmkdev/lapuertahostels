@@ -30,6 +30,10 @@ class CmsLoadError extends Error {
   }
 }
 
+export function isTransientCmsError(error: unknown) {
+  return error instanceof CmsLoadError && error.transient;
+}
+
 async function deleteCachedData(key: string) {
   try {
     await runRedisCommand((redis) => redis.del(key));
@@ -121,8 +125,7 @@ async function getData<TData, TResult>(
     result = getResultFn(await loadData(pathname, locale, depth, queryParams));
   } catch (error) {
     if (
-      error instanceof CmsLoadError &&
-      error.transient &&
+      isTransientCmsError(error) &&
       entry &&
       Date.now() - entry.cachedAt < CACHE_MAX_AGE_IN_MS
     ) {

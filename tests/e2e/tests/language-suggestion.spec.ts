@@ -92,9 +92,14 @@ test("does not offer Spanish for an English-only pathname despite CMS fallback",
   const exact = await request.get(lookup.href);
   expect(exact.status()).toBe(404);
 
-  // Alternate links warm the regular fallback cache before the offer is checked.
   const response = await page.goto(`/en${pathname}`);
   expect(response?.status()).toBe(200);
+  await expect(
+    page.locator('link[rel="alternate"][hreflang="es"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('meta[name="og:locale:alternate"][content="es"]'),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "English-only destination" }),
   ).toBeVisible();

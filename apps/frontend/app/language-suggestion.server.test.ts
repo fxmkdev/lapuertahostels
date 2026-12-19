@@ -1,11 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Settings } from "@lapuertahostels/payload-types";
 
-const { getCommon, tryGetLocalizedPathname } = vi.hoisted(() => ({
-  getCommon: vi.fn(),
-  tryGetLocalizedPathname: vi.fn(),
-}));
-vi.mock("./cms-data.server", () => ({ getCommon, tryGetLocalizedPathname }));
+const getCommon = vi.hoisted(() => vi.fn());
+vi.mock("./cms-data.server", () => ({ getCommon }));
 
 import { getLanguageSuggestion } from "./language-suggestion.server";
 import { localeCookie } from "./i18next.server";
@@ -21,20 +18,20 @@ const settings = {
 
 beforeEach(() => {
   getCommon.mockResolvedValue({ uiLabels: {} });
-  tryGetLocalizedPathname.mockResolvedValue("/azul/contacto");
 });
 
 function suggest(
   query = "",
   headers = { "Accept-Language": "es" },
   config = settings,
+  paths = new Map([["es", "/azul/contacto"]]),
 ) {
   const url = new URL(`https://example.com/en/azul/contact${query}`);
   return getLanguageSuggestion(
     new Request(url, { headers }),
     url,
     "en",
-    "/azul/contact",
+    paths,
     config,
   );
 }
@@ -47,12 +44,6 @@ test("offers the translated destination with preferred-language defaults", async
     switch: "Cambiar a Español",
     keep: "Continuar en English",
   });
-  expect(tryGetLocalizedPathname).toHaveBeenCalledWith(
-    expect.any(Request),
-    "/azul/contact",
-    "es",
-    "none",
-  );
   expect(getCommon).toHaveBeenCalledWith(expect.any(Request), "es", "none");
 });
 
@@ -102,7 +93,13 @@ test("a manual preference is respected over the browser header", async () => {
     },
   });
   await expect(
-    getLanguageSuggestion(request, url, "en", "/azul/contact", settings),
+    getLanguageSuggestion(
+      request,
+      url,
+      "en",
+      new Map([["es", "/azul/contacto"]]),
+      settings,
+    ),
   ).resolves.toBeUndefined();
 });
 
@@ -120,8 +117,9 @@ test("maintenance pages have no offer", async () => {
 });
 
 test("a missing translation does not offer a broken destination", async () => {
-  tryGetLocalizedPathname.mockResolvedValue(null);
-  await expect(suggest()).resolves.toBeUndefined();
+  await expect(
+    suggest("", undefined, settings, new Map()),
+  ).resolves.toBeUndefined();
   expect(getCommon).not.toHaveBeenCalled();
 });
 

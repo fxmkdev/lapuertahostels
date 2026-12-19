@@ -14,7 +14,11 @@ import type { SerializeFromLoader } from "~/common/types";
 import { type loader as rootLoader } from "~/root";
 import { getAltFromMedia, getSocialImage } from "~/common/media";
 import { PAGE_DEPTH } from "~/cms-data";
-import { getSettings, tryGetLocalizedPathname } from "~/cms-data.server";
+import {
+  getSettings,
+  isTransientCmsError,
+  tryGetLocalizedPathname,
+} from "~/cms-data.server";
 import type { LocaleConfig } from "@lapuertahostels/payload-types";
 import { getLanguageSuggestion } from "~/language-suggestion.server";
 
@@ -58,11 +62,14 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
       name: "og:locale",
       content: rootLoaderData.locale,
     },
-    ...loaderData.publishedLocaleCodes
-      .filter((lng) => lng !== rootLoaderData.locale)
-      .map((lng) => ({
+    ...loaderData.alternateUrls
+      .filter(
+        ({ hrefLang }) =>
+          hrefLang !== rootLoaderData.locale && hrefLang !== "x-default",
+      )
+      .map(({ hrefLang }) => ({
         name: "og:locale:alternate",
-        content: lng,
+        content: hrefLang,
       })),
     {
       name: "og:type",
@@ -176,16 +183,26 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   const publishedLocaleCodes = (
     settings.publishedLocales.publishedLocales as LocaleConfig[]
   ).map((l) => l.id);
-  const alternateUrlsByLocale = await getAlternateHrefsByLocale(
+  const paths = await getAlternatePaths(
     request,
     content.pathname,
     publishedLocaleCodes,
-    url,
   );
+  const alternateUrls = Array.from(paths, ([hrefLang, pathname]) => {
+    const alternate = new URL(requestUrl);
+    alternate.pathname = buildLocalizedRelativeUrl(hrefLang, pathname);
+    return { hrefLang, href: alternate.href };
+  });
 
   const fallbackLocaleCode = (
     settings.publishedLocales.fallbackLocale as LocaleConfig
   ).id;
+
+  const fallback = alternateUrls.find(
+    ({ hrefLang }) => hrefLang === fallbackLocaleCode,
+  );
+  if (fallback)
+    alternateUrls.push({ href: fallback.href, hrefLang: "x-default" });
 
   return {
     origin: requestUrl.origin,
@@ -199,19 +216,10 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
       request,
       requestUrl,
       locale,
-      content.pathname,
+      paths,
       settings,
     ),
-    alternateUrls: [
-      ...Object.entries(alternateUrlsByLocale).map(([locale, href]) => ({
-        href,
-        hrefLang: locale,
-      })),
-      {
-        href: alternateUrlsByLocale[fallbackLocaleCode],
-        hrefLang: "x-default",
-      },
-    ],
+    alternateUrls,
   };
 }
 
@@ -225,27 +233,26 @@ export default function Route() {
   );
 }
 
-async function getAlternateHrefsByLocale(
+async function getAlternatePaths(
   request: Request,
   pathname: string,
   publishedLocaleCodes: string[],
-  routeUrl: URL,
 ) {
-  return Object.fromEntries(
-    await Promise.all(
-      publishedLocaleCodes.map(async (lng) => {
-        const localizedPathname = await tryGetLocalizedPathname(
+  const paths = await Promise.all(
+    publishedLocaleCodes.map(async (locale) => {
+      try {
+        const path = await tryGetLocalizedPathname(
           request,
           pathname,
-          lng,
+          locale,
+          "none",
         );
-        if (!localizedPathname) {
-          throw new Error("Localized pathname not found");
-        }
-        const requestUrl = getRequestUrl(request, routeUrl);
-        requestUrl.pathname = buildLocalizedRelativeUrl(lng, localizedPathname);
-        return [lng, requestUrl.toString()];
-      }),
-    ),
+        return path ? ([locale, path] as const) : null;
+      } catch (error) {
+        if (!isTransientCmsError(error)) throw error;
+        return null;
+      }
+    }),
   );
+  return new Map(paths.filter((entry) => entry !== null));
 }

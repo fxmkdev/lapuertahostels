@@ -3,6 +3,7 @@ import { getRequestLocale } from "~/i18next.server";
 import {
   getLocaleAndPageUrl,
   toRelativeUrl,
+  toUrl,
   getRequestUrl,
   buildLocalizedRelativeUrl,
   getCanonicalRequestUrl,
@@ -68,9 +69,14 @@ function redirectIfNonCanonicalHostname(request: Request, routeUrl?: URL) {
   }
 }
 
+function withoutTrailingSlashes(pathname: string) {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 function redirectIfPathnameEndsWithSlash(url: URL) {
-  if (url.pathname !== "/" && url.pathname.endsWith("/")) {
-    url.pathname = url.pathname.slice(0, -1);
+  const normalized = withoutTrailingSlashes(url.pathname);
+  if (normalized !== url.pathname) {
+    url.pathname = normalized;
     throw redirect(toRelativeUrl(url), { status: 301 });
   }
 }
@@ -109,18 +115,22 @@ export async function handlePathname(
 
   const redirectObj = await tryGetRedirect(request, pathname, locale);
   if (redirectObj && redirectObj.to) {
-    throw redirect(
-      getPageLinkHref(
-        {
-          linkType: "internal",
-          doc: redirectObj.to.page,
-          queryString: redirectObj.to.queryString,
-          fragment: redirectObj.to.fragment,
-        },
-        locale,
-      ),
-      { status: 301 },
+    const destination = getPageLinkHref(
+      {
+        linkType: "internal",
+        doc: redirectObj.to.page,
+        queryString: redirectObj.to.queryString,
+        fragment: redirectObj.to.fragment,
+      },
+      locale,
     );
+    // A missing translation can make Payload resolve the target to the source.
+    if (
+      withoutTrailingSlashes(toUrl(destination).pathname) !==
+      withoutTrailingSlashes(buildLocalizedRelativeUrl(locale, pathname))
+    ) {
+      throw redirect(destination, { status: 301 });
+    }
   }
 
   throw new Response(null, { status: 404, statusText: "Not Found" });
