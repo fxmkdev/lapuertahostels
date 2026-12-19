@@ -93,15 +93,19 @@ export async function restoreCommonTab(page: Page) {
   const tab = page
     .locator(".tabs-field__tab-button")
     .filter({ hasText: /^Internal Server Error Screen$/ });
-  const stored = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname ===
-        "/api/payload-preferences/global-common" &&
-      response.ok() &&
-      response.request().method() === "POST" &&
-      response.request().postDataJSON()?.value?.fields?.["_index-0"]
-        ?.activeTab === 1,
-  );
+  const stored = page.waitForResponse((response) => {
+    if (
+      new URL(response.url()).pathname !==
+        "/api/payload-preferences/global-common" ||
+      !response.ok() ||
+      response.request().method() !== "POST"
+    )
+      return false;
+    // Payload keys this unnamed tab group by its position among the global fields.
+    const fields: Record<string, { activeTab?: number }> =
+      response.request().postDataJSON()?.value?.fields ?? {};
+    return Object.values(fields).some((field) => field?.activeTab === 1);
+  });
   await tab.click();
   await stored;
   await page.reload();
