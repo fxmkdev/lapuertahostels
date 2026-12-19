@@ -60,12 +60,12 @@ Content fingerprints do not independently track mutable upstream Docker tags.
 
 ## Builder isolation and concurrency
 
-Image preparation uses the reusable Prepare Image workflow. Frontend builds
-select `--depot-scope app` against the existing staging app. CMS builds select
-`--depot=false --remote-only`, keeping Docker layers and pnpm/Next cache mounts
-on Fly's remote builder instead of the temporary GitHub runner. Cache reuse
-depends on that builder retaining its storage; builder recreation or cache
-eviction requires warming it again. Builder sizing is unchanged. Validated
+Image preparation uses the reusable Prepare Image workflow. Both apps select
+`--depot=true --depot-scope app --builder-pool=false` against their existing
+staging apps. This explicitly uses app-scoped Depot builders and prevents the
+pinned CLI's experimental pooled-builder selection from overriding Depot. Docker
+layers and pnpm/Next cache mounts remain on Depot; builder recreation or cache
+eviction requires warming them again. Builder sizing is unchanged. Validated
 registry images remain reusable without contacting a builder.
 
 Each staging app has one image-preparation job running at a time across all PRs,
@@ -305,11 +305,13 @@ The earlier revision passed E2E and deployed both preview apps successfully
 while the newer revision continued running, confirming that image requests do
 not cancel the deployment lifecycle.
 
-The CMS disables Depot after repeated Depot image-export failures during the
-media migration. The December 19 follow-up adds `--remote-only` because the
-pinned Fly CLI otherwise prefers the hosted runner's local Docker daemon in CI.
-Frontend builds retain their app-scoped Depot cache. Cancellation handling and
-per-app build concurrency apply to both.
+The media migration temporarily disabled Depot for CMS after build stalls and a
+lost builder connection. Earlier documentation described these as repeated
+image-export failures, but the inspected failed run stopped during compilation;
+its underlying cause was not established. The December 19 native-builder test
+below is historical. The current configuration explicitly requires app-scoped
+Depot for both applications. Cancellation handling and per-app build concurrency
+apply to both.
 
 ## First-batch performance validation (2026-11-28)
 
@@ -434,13 +436,15 @@ This probe predates the December 19 `--remote-only` fix. The Dockerfile cache
 mounts and late version argument require the selected builder to retain cache.
 The separate, scope-keyed pnpm cache used by ordinary CI jobs is unaffected.
 
-## CMS cache persistence fix and verification (2026-12-19)
+## Historical native-builder cache verification (2026-12-19)
 
-The CMS helper now passes `--remote-only` with `--depot=false`. This prevents
-Fly CLI 0.5.11 from selecting GitHub's temporary Docker daemon and keeps both
-layers and cache mounts on Fly's standard remote builder. A regression assertion
-checks this combination while retaining the existing cancellation test.
-Frontend's Depot selection and all builder/deployment locks are unchanged.
+This intermediate CMS helper passed `--remote-only` with `--depot=false`. This
+prevented Fly CLI 0.5.11 from selecting GitHub's temporary Docker daemon and
+keeps both layers and cache mounts on Fly's standard remote builder. A
+regression assertion checks this combination while retaining the existing
+cancellation test. Frontend's Depot selection and all builder/deployment locks
+were unchanged. The Depot follow-up supersedes this builder choice; these
+results establish native-builder behavior only.
 
 The same initial/version-only/source-change probes were repeated on three fresh
 GitHub runners in **separate workflow runs**, checking implementation
