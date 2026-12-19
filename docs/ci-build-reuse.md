@@ -427,10 +427,10 @@ The pinned CLI's
 [deployment code](https://github.com/superfly/flyctl/blob/v0.5.11/internal/command/deploy/deploy_build.go#L91-L98)
 passes CI status as the local-Docker preference, and its
 [daemon selection](https://github.com/superfly/flyctl/blob/v0.5.11/internal/build/imgsrc/docker.go#L184-L220)
-uses the available local daemon when Depot is disabled. The CMS helper sets
-`--depot=false` without `--remote-only`. Therefore these builds use the
-temporary runner's Docker daemon, rather than a persistent Fly builder. There is
-no separate remote-builder acquisition interval in these probes.
+uses the available local daemon when Depot is disabled. The then-current CMS
+helper set `--depot=false` without `--remote-only`. These probes therefore used
+the temporary runner's Docker daemon. There was no separate remote-builder
+acquisition interval in these probes.
 
 This probe predates the December 19 `--remote-only` fix. The Dockerfile cache
 mounts and late version argument require the selected builder to retain cache.
@@ -440,11 +440,11 @@ The separate, scope-keyed pnpm cache used by ordinary CI jobs is unaffected.
 
 This intermediate CMS helper passed `--remote-only` with `--depot=false`. This
 prevented Fly CLI 0.5.11 from selecting GitHub's temporary Docker daemon and
-keeps both layers and cache mounts on Fly's standard remote builder. A
-regression assertion checks this combination while retaining the existing
-cancellation test. Frontend's Depot selection and all builder/deployment locks
-were unchanged. The Depot follow-up supersedes this builder choice; these
-results establish native-builder behavior only.
+kept both layers and cache mounts on Fly's standard remote builder. A regression
+assertion checked this combination while retaining the existing cancellation
+test. Frontend's Depot selection and all builder/deployment locks were
+unchanged. The Depot follow-up supersedes this builder choice; these results
+establish native-builder behavior only.
 
 The same initial/version-only/source-change probes were repeated on three fresh
 GitHub runners in **separate workflow runs**, checking implementation
@@ -519,8 +519,116 @@ helper tests also passed all 162 cases; changed files passed the pinned Prettier
 check and `git diff --check`. The diagnostic workflows passed actionlint with
 its existing unsupported `concurrency.queue` syntax excluded from that check.
 
-These small-probe timings cover setup and image handling. Actual Next
-incremental-compilation performance after a source change is not benchmarked.
-Builder recreation and cache eviction can still cause cold builds; the fix does
-not provide durable backup of build caches. Diagnostic builds did not promote
-their images or deploy applications.
+These native-builder small-probe timings cover setup and image handling. Next
+incremental-compilation performance after a source change on that builder was
+not benchmarked. Builder recreation and cache eviction can still cause cold
+builds; the fix does not provide durable backup of build caches. Diagnostic
+builds did not promote their images or deploy applications.
+
+## Depot restoration and verification (2026-12-19)
+
+Implementation `b23df2b1a9e90414d37f7e5ca5c2b4ac8e996f09` replaces the
+native-builder workaround with explicit app-scoped Depot selection for both
+apps. The existing Dockerfile cache mounts, version placement, runtime contents,
+and toolchain remain unchanged. Depot supports persistent cache mounts as
+documented in its
+[pnpm Dockerfile guide](https://depot.dev/docs/container-builds/optimal-dockerfiles/node-pnpm-dockerfile#understanding-buildkit-cache-mounts).
+
+The same cache-marker probes passed on three fresh GitHub runners in independent
+workflow runs. Each used the normal image helper, the existing CMS staging app
+and builder lock, a fixed probe ID, unique diagnostic tags, and forced image
+preparation. Both repeat runs reused the invariant layer and retained the
+preceding marker in both `pnpm-store` and `cms-next-cache`. The real CMS build
+ran between the initial and version-only probes; subsequent probes also found
+its pnpm `v11` store and Next/Turbopack cache contents. The source-change probe
+removed the markers. Every run explicitly logged `Building image with Depot`.
+
+| Probe                                                                                | Queue | Execution | Build/push/alias | Depot acquisition |
+| ------------------------------------------------------------------------------------ | ----- | --------- | ---------------- | ----------------- |
+| [Initial](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544173320)       | 8s    | 51s       | 37s              | 17.1s             |
+| [Version only](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544376251)  | 2m42s | 26s       | 7s               | 0.4s              |
+| [Source change](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544722967) | 17s   | 30s       | 8s               | 0.5s              |
+
+Queue and execution use the definitions above. Depot acquisition is the interval
+between Fly's `Building image` and `Building image with Depot` messages. The
+version-only probe queued behind the real CMS build. These measurements
+establish that caching works with Depot in this integration.
+
+### Controlled real CMS builds
+
+The
+[initial PR image build](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544042460/job/155958599620)
+compiled the actual CMS after a validated-image cache miss. The
+[forced version-only rebuild](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544831946)
+and
+[forced source-only rebuild](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544964582)
+then used the same merge tree, `c6dffa4a6beb49bec05ea03f70db14b48426b557`,
+toolchain, linux/amd64 platform, and app-scoped Depot cache. All three resolved
+the same Node base digest,
+`5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33`. The
+version-only run changed only the requested version and diagnostic tags. The
+source-only run kept that version and appended a comment to the Payload
+configuration in its disposable checkout, forcing the CMS build to execute.
+Neither rebuild could reuse a finished registry image.
+
+| Measurement                     | Initial   | Version only | Source only |
+| ------------------------------- | --------- | ------------ | ----------- |
+| Job queue                       | 46s       | 19s          | 7s          |
+| Job execution                   | 3m 35s    | 48s          | 2m 34s      |
+| Build/push/alias step           | 3m 18s    | 25s          | 2m 14s      |
+| Depot acquisition               | 2.2s      | 2.3s         | 0.6s        |
+| Frozen dependency install       | 43.7s     | `CACHED`     | `CACHED`    |
+| CMS build command               | 38.8s     | `CACHED`     | 28.3s       |
+| Turbopack compilation           | 19.1s     | `CACHED`     | 7.3s        |
+| Production dependency packaging | 37.5s     | `CACHED`     | 35.2s       |
+| Runtime dependency copy         | 19.8s     | `CACHED`     | 24.0s       |
+| Standalone server copy          | 1.8s      | 1.0s         | 2.7s        |
+| Export layers                   | 20.5s     | 1.1s         | 16.9s       |
+| Push layers                     | 12.1s     | 6.2s         | 10.5s       |
+| Compressed registry layer bytes | 293061427 | 293061430    | 293061524   |
+
+Version-only job execution was 2m 47s shorter (about 78%); source-only execution
+was 1m 01s shorter (about 28%). Source-only compilation re-executed using the
+persisted Next cache, while dependency installation stayed cached. Production
+dependency packaging re-executed and downloaded zero packages. The initial CMS
+build also avoided the old automatic second install. These are individual
+controlled observations; a comment-only source change does not predict every
+application change. Queue delay and Depot acquisition are separate measurements,
+and no queue-time improvement is attributed to the code.
+
+All three images contain approximately 293 MB of compressed registry layers. The
+runtime copy list is unchanged; different exporter/compression behavior means
+the earlier native-builder size report is not a controlled size comparison with
+this series. The pnpm and Next caches remain outside the runtime image. All
+three builds explicitly used Depot and completed without a builder-release
+warning. No historical Depot failure reproduced with the current image.
+
+The diagnostic workflows used unique tags and did not promote or deploy their
+images. Runtime validation remains in the normal required workflow: application
+E2E, mobile checks, snapshot integration, media/Sharp maintenance, runtime
+permissions, and migrations. Builder recreation or cache eviction can still
+cause cold builds.
+
+The implementation's
+[normal Build workflow](https://github.com/fxmkdev/lapuertahostels/actions/runs/50544042460)
+passed both image builds, all required checks, both preview deployments, and
+cleanup. It includes 162 CI helper tests, 52 mobile checks, 28 snapshot tests,
+and 40 application E2E cases with the same one conditional skip. Locally, all 19
+image-helper tests passed, including cancellation and explicit Depot-selection
+assertions. Changed files passed the pinned Prettier check and
+`git diff --check`; the disposable workflows passed actionlint with its existing
+unsupported `concurrency.queue` syntax excluded.
+
+### Historical failure interpretation
+
+The
+[failed CMS Depot job](https://github.com/fxmkdev/lapuertahostels/actions/runs/46155727261/job/141012099407)
+stopped during Turbopack compilation with `failed to receive status` and
+`Unavailable ... EOF`. The preceding `error releasing builder` warning also
+appeared in a
+[successful CMS Depot job](https://github.com/fxmkdev/lapuertahostels/actions/runs/46155782505/job/141012266993),
+so it does not independently identify the failure cause. Two other inspected
+jobs were canceled after compilation, before producing an image. The available
+logs do not establish a specific OOM, network, or storage cause. They do not
+demonstrate a Depot caching incompatibility. No cache reset, worker resize,
+provider fallback, or CLI upgrade was used for this restoration.
