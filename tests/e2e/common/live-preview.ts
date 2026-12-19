@@ -95,9 +95,12 @@ export async function restoreCommonTab(page: Page) {
     .filter({ hasText: /^Internal Server Error Screen$/ });
   const stored = page.waitForResponse(
     (response) =>
-      response.url().includes("/payload-preferences/") &&
+      new URL(response.url()).pathname ===
+        "/api/payload-preferences/global-common" &&
+      response.ok() &&
       response.request().method() === "POST" &&
-      /"tabIndex"\s*:\s*1/.test(response.request().postData() ?? ""),
+      response.request().postDataJSON()?.value?.fields?.["_index-0"]
+        ?.activeTab === 1,
   );
   await tab.click();
   await stored;

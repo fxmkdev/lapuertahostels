@@ -811,9 +811,10 @@ Upgrade the Payload packages together to **3.97.0**, whose MongoDB adapter
 declares Mongoose **9.13.6** and MongoDB `~7.9`, rather than forcing a driver
 major beneath Mongoose 8. The Mongoose override is now **9.13.6**; this
 supersedes the historical Mongoose 8 inventory above. Remove it once all
-consumers naturally resolve a secure version. Direct CMS and E2E driver
-dependencies use 7.9.0, and CMS BSON uses the driver's BSON 7 family so ObjectId
-values remain compatible across translation and database operations.
+consumers naturally resolve a secure version. The shared driver floor is 7.9.0:
+CMS pins 7.9.0, while E2E requests `^7.9.0` and the committed lockfile resolves
+7.10.0 for its test helpers. CMS BSON uses the driver's BSON 7 family so
+ObjectId values remain compatible across translation and database operations.
 
 Retain and rebase the Payload core and UI patches on 3.97.0: global hook access
 forwarding, external upload byte lengths, URL default-port restrictions, crop
