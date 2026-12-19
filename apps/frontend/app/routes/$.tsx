@@ -14,7 +14,11 @@ import type { SerializeFromLoader } from "~/common/types";
 import { type loader as rootLoader } from "~/root";
 import { getAltFromMedia, getSocialImage } from "~/common/media";
 import { PAGE_DEPTH } from "~/cms-data";
-import { getSettings, tryGetLocalizedPathname } from "~/cms-data.server";
+import {
+  getSettings,
+  isTransientCmsError,
+  tryGetLocalizedPathname,
+} from "~/cms-data.server";
 import type { LocaleConfig } from "@lapuertahostels/payload-types";
 import { getLanguageSuggestion } from "~/language-suggestion.server";
 
@@ -179,12 +183,16 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   const publishedLocaleCodes = (
     settings.publishedLocales.publishedLocales as LocaleConfig[]
   ).map((l) => l.id);
-  const alternateUrls = await getAlternateUrls(
+  const paths = await getAlternatePaths(
     request,
     content.pathname,
     publishedLocaleCodes,
-    url,
   );
+  const alternateUrls = Array.from(paths, ([hrefLang, pathname]) => {
+    const alternate = new URL(requestUrl);
+    alternate.pathname = buildLocalizedRelativeUrl(hrefLang, pathname);
+    return { hrefLang, href: alternate.href };
+  });
 
   const fallbackLocaleCode = (
     settings.publishedLocales.fallbackLocale as LocaleConfig
@@ -208,7 +216,7 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
       request,
       requestUrl,
       locale,
-      content.pathname,
+      paths,
       settings,
     ),
     alternateUrls,
@@ -225,25 +233,26 @@ export default function Route() {
   );
 }
 
-async function getAlternateUrls(
+async function getAlternatePaths(
   request: Request,
   pathname: string,
   publishedLocaleCodes: string[],
-  routeUrl: URL,
 ) {
-  const urls = await Promise.all(
-    publishedLocaleCodes.map(async (hrefLang) => {
-      const localizedPathname = await tryGetLocalizedPathname(
-        request,
-        pathname,
-        hrefLang,
-        "none",
-      );
-      if (!localizedPathname) return null;
-      const url = getRequestUrl(request, routeUrl);
-      url.pathname = buildLocalizedRelativeUrl(hrefLang, localizedPathname);
-      return { hrefLang, href: url.toString() };
+  const paths = await Promise.all(
+    publishedLocaleCodes.map(async (locale) => {
+      try {
+        const path = await tryGetLocalizedPathname(
+          request,
+          pathname,
+          locale,
+          "none",
+        );
+        return path ? ([locale, path] as const) : null;
+      } catch (error) {
+        if (!isTransientCmsError(error)) throw error;
+        return null;
+      }
     }),
   );
-  return urls.filter((url) => url !== null);
+  return new Map(paths.filter((entry) => entry !== null));
 }

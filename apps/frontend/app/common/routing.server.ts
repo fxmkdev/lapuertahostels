@@ -69,9 +69,14 @@ function redirectIfNonCanonicalHostname(request: Request, routeUrl?: URL) {
   }
 }
 
+function withoutTrailingSlashes(pathname: string) {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 function redirectIfPathnameEndsWithSlash(url: URL) {
-  if (url.pathname !== "/" && url.pathname.endsWith("/")) {
-    url.pathname = url.pathname.slice(0, -1);
+  const normalized = withoutTrailingSlashes(url.pathname);
+  if (normalized !== url.pathname) {
+    url.pathname = normalized;
     throw redirect(toRelativeUrl(url), { status: 301 });
   }
 }
@@ -121,8 +126,8 @@ export async function handlePathname(
     );
     // A missing translation can make Payload resolve the target to the source.
     if (
-      toUrl(destination).pathname !==
-      buildLocalizedRelativeUrl(locale, pathname)
+      withoutTrailingSlashes(toUrl(destination).pathname) !==
+      withoutTrailingSlashes(buildLocalizedRelativeUrl(locale, pathname))
     ) {
       throw redirect(destination, { status: 301 });
     }

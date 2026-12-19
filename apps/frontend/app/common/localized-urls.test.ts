@@ -98,6 +98,7 @@ test("missing fallback translation omits x-default and keeps the page available"
 
 test.each([
   ["/apartments/wj-tower", 404, null],
+  ["/apartments/wj-tower/", 404, null],
   ["/zimmer", 301, "/de/zimmer?ref=old#rooms"],
 ])("redirect to %s returns %i", async (target, status, location) => {
   const pathname = "/apartments/wj-tower";

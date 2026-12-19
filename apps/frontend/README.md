@@ -96,8 +96,11 @@ destinations or failed suggestion lookups omit the optional notice without
 failing the page. Destination availability is checked without CMS locale
 fallback. The sitemap, alternate-language links and Open Graph locales also
 require a pathname in the target language. A page gets an `x-default` link only
-when its fallback language has a pathname. If a missing page would redirect to
-its own localized path, the frontend returns 404.
+when its fallback language has a pathname. The language offer reuses those
+lookups. A temporary CMS failure for one translation omits that language while
+keeping the page and other alternates available. If a missing page would
+redirect to its own localized path, including a trailing-slash variant, the
+frontend returns 404.
 
 ## Banner dismissal
 

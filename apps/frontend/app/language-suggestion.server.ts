@@ -1,5 +1,5 @@
 import type { LocaleConfig, Settings } from "@lapuertahostels/payload-types";
-import { getCommon, tryGetLocalizedPathname } from "./cms-data.server";
+import { getCommon } from "./cms-data.server";
 import { getPreferredLocale, matchSupportedLocale } from "./i18next.server";
 import {
   languageSuggestionDefaults,
@@ -10,7 +10,7 @@ export async function getLanguageSuggestion(
   request: Request,
   url: URL,
   currentLocale: string,
-  pathname: string,
+  paths: ReadonlyMap<string, string>,
   settings: Settings,
 ): Promise<LanguageSuggestion | undefined> {
   try {
@@ -25,12 +25,7 @@ export async function getLanguageSuggestion(
     const preferredLocale = await getPreferredLocale(request, codes);
     if (!preferredLocale || preferredLocale === currentLocale) return undefined;
 
-    const localizedPathname = await tryGetLocalizedPathname(
-      request,
-      pathname,
-      preferredLocale,
-      "none",
-    );
+    const localizedPathname = paths.get(preferredLocale);
     if (!localizedPathname) return undefined;
 
     // Prefer our translated defaults over labels inherited from another CMS locale.
