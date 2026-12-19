@@ -433,3 +433,90 @@ no separate remote-builder acquisition interval in these probes.
 This probe predates the December 19 `--remote-only` fix. The Dockerfile cache
 mounts and late version argument require the selected builder to retain cache.
 The separate, scope-keyed pnpm cache used by ordinary CI jobs is unaffected.
+
+## CMS cache persistence fix and verification (2026-12-19)
+
+The CMS helper now passes `--remote-only` with `--depot=false`. This prevents
+Fly CLI 0.5.11 from selecting GitHub's temporary Docker daemon and keeps both
+layers and cache mounts on Fly's standard remote builder. A regression assertion
+checks this combination while retaining the existing cancellation test.
+Frontend's Depot selection and all builder/deployment locks are unchanged.
+
+The same initial/version-only/source-change probes were repeated on three fresh
+GitHub runners in **separate workflow runs**, checking implementation
+`26e71d00656bfc430e2b35686d24efcf5af22b29` through the unchanged image helper.
+Each run forced a build with a unique diagnostic tag. The version-only run
+changed the late version argument; the source-change run kept that version and
+changed the copied input. Repeat builds failed automatically if either cache
+lost its preceding marker. The source-change probe removed the test markers.
+
+| Probe                                                                                | Queue | Job execution | Build/push/alias | Builder acquisition |
+| ------------------------------------------------------------------------------------ | ----- | ------------- | ---------------- | ------------------- |
+| [Initial](https://github.com/fxmkdev/lapuertahostels/actions/runs/50538795294)       | 7s    | 1m 14s        | 50s              | 17.8s               |
+| [Version only](https://github.com/fxmkdev/lapuertahostels/actions/runs/50539022311)  | 4m 4s | 59s           | 28s              | 8.3s                |
+| [Source change](https://github.com/fxmkdev/lapuertahostels/actions/runs/50539606740) | 7s    | 49s           | 28s              | 8.6s                |
+
+Queue is job creation to runner start. Execution includes setup and cleanup;
+build/push/alias is the image-helper step. Builder acquisition is the interval
+from Fly's `Building image` message until `Building image with Docker`, and is
+included in execution. The version-only probe waited behind the real CMS image
+build under the existing per-app concurrency lock.
+
+Both repeat probes reported the invariant layer as `CACHED`. Both mounts
+retained their markers: version `.1` on the version-only run and `.2` on the
+source-change run. Between the first two probes, the normal PR workflow built
+the actual CMS on the same remote builder. Subsequent probes found its pnpm
+`v11` store and Next `.tsbuildinfo`, `config.json`, and `turbopack` cache
+entries. This establishes storage retention across independent CI runs and an
+intervening application build. All three used the same remote builder and Docker
+24.0.7 on linux/amd64; the earlier failed-retention probes used temporary Docker
+29.4.2 runner daemons.
+
+The
+[real CMS build](https://github.com/fxmkdev/lapuertahostels/actions/runs/50538688503/job/155941821885)
+and a
+[forced version-only rebuild](https://github.com/fxmkdev/lapuertahostels/actions/runs/50539699764)
+then tested the actual Dockerfile with identical source trees from PR merge
+commit `935a61e6849a1a46b684848e85e3d3aec22a502b`, platform, pinned toolchain,
+and remote builder. Only the requested application version and diagnostic image
+tags differed. Both builds were forced; the rebuild could not reuse a finished
+registry image.
+
+| Measurement                   | First real build | Version-only rebuild |
+| ----------------------------- | ---------------- | -------------------- |
+| Job queue                     | 55s              | 26s                  |
+| Job execution                 | 5m 00s           | 1m 05s               |
+| Build/push/alias step         | 4m 37s           | 36s                  |
+| Builder acquisition           | 6.3s             | 7.8s                 |
+| Frozen dependency install     | 91.1s            | `CACHED`             |
+| CMS build command             | 31.7s            | `CACHED`             |
+| Production maintenance deploy | 43.3s            | `CACHED`             |
+| Image export                  | 7.1s             | 0.6s                 |
+
+The hosted version-only rebuild saved 3m 55s of job execution (about 78%) and 4m
+01s in the image-helper step (about 87%). The first remote build had a cold
+dependency store and took longer than the earlier runner-local examples. These
+are individual cold/warm observations, not a predicted speedup for every source
+change. Queue waits and builder acquisition are reported separately.
+
+The registry manifests contain 352,840,482 and 352,840,505 compressed layer
+bytes (about 353 MB), respectively. Fly's Docker 24 daemon reports 1.2 GB for
+the images; that daemon-reported size must not be compared directly with the
+older Docker 29 runner's approximately 351 MB report. The compressed
+registry-layer measurement is recorded explicitly to distinguish the size
+metrics.
+
+The normal PR run passed all 162 CI helper tests, mobile/layout checks (52
+cases), application E2E (40 passed, one existing conditional skip), snapshot
+integration (28 cases), CMS lint/typechecking/unit tests, and the final
+`Build / Result` gate. Snapshot integration exercises migrations, maintenance
+commands, runtime permissions, and media tooling against the real image. Local
+helper tests also passed all 162 cases; changed files passed the pinned Prettier
+check and `git diff --check`. The diagnostic workflows passed actionlint with
+its existing unsupported `concurrency.queue` syntax excluded from that check.
+
+These small-probe timings cover setup and image handling. Actual Next
+incremental-compilation performance after a source change is not benchmarked.
+Builder recreation and cache eviction can still cause cold builds; the fix does
+not provide durable backup of build caches. Diagnostic builds did not promote
+their images or deploy applications.
