@@ -94,8 +94,10 @@ requested in the preferred language without changing the page language. Missing
 labels use English/Spanish defaults, with English as the final fallback. Missing
 destinations or failed suggestion lookups omit the optional notice without
 failing the page. Destination availability is checked without CMS locale
-fallback; an English-only pathname does not trigger a Spanish offer. Normal
-routing and alternate-language links retain their existing fallback behavior.
+fallback. The sitemap, alternate-language links and Open Graph locales also
+require a pathname in the target language. A page gets an `x-default` link only
+when its fallback language has a pathname. If a missing page would redirect to
+its own localized path, the frontend returns 404.
 
 ## Banner dismissal
 

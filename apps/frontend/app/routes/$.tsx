@@ -58,11 +58,14 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
       name: "og:locale",
       content: rootLoaderData.locale,
     },
-    ...loaderData.publishedLocaleCodes
-      .filter((lng) => lng !== rootLoaderData.locale)
-      .map((lng) => ({
+    ...loaderData.alternateUrls
+      .filter(
+        ({ hrefLang }) =>
+          hrefLang !== rootLoaderData.locale && hrefLang !== "x-default",
+      )
+      .map(({ hrefLang }) => ({
         name: "og:locale:alternate",
-        content: lng,
+        content: hrefLang,
       })),
     {
       name: "og:type",
@@ -176,7 +179,7 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   const publishedLocaleCodes = (
     settings.publishedLocales.publishedLocales as LocaleConfig[]
   ).map((l) => l.id);
-  const alternateUrlsByLocale = await getAlternateHrefsByLocale(
+  const alternateUrls = await getAlternateUrls(
     request,
     content.pathname,
     publishedLocaleCodes,
@@ -186,6 +189,12 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   const fallbackLocaleCode = (
     settings.publishedLocales.fallbackLocale as LocaleConfig
   ).id;
+
+  const fallback = alternateUrls.find(
+    ({ hrefLang }) => hrefLang === fallbackLocaleCode,
+  );
+  if (fallback)
+    alternateUrls.push({ href: fallback.href, hrefLang: "x-default" });
 
   return {
     origin: requestUrl.origin,
@@ -202,16 +211,7 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
       content.pathname,
       settings,
     ),
-    alternateUrls: [
-      ...Object.entries(alternateUrlsByLocale).map(([locale, href]) => ({
-        href,
-        hrefLang: locale,
-      })),
-      {
-        href: alternateUrlsByLocale[fallbackLocaleCode],
-        hrefLang: "x-default",
-      },
-    ],
+    alternateUrls,
   };
 }
 
@@ -225,27 +225,25 @@ export default function Route() {
   );
 }
 
-async function getAlternateHrefsByLocale(
+async function getAlternateUrls(
   request: Request,
   pathname: string,
   publishedLocaleCodes: string[],
   routeUrl: URL,
 ) {
-  return Object.fromEntries(
-    await Promise.all(
-      publishedLocaleCodes.map(async (lng) => {
-        const localizedPathname = await tryGetLocalizedPathname(
-          request,
-          pathname,
-          lng,
-        );
-        if (!localizedPathname) {
-          throw new Error("Localized pathname not found");
-        }
-        const requestUrl = getRequestUrl(request, routeUrl);
-        requestUrl.pathname = buildLocalizedRelativeUrl(lng, localizedPathname);
-        return [lng, requestUrl.toString()];
-      }),
-    ),
+  const urls = await Promise.all(
+    publishedLocaleCodes.map(async (hrefLang) => {
+      const localizedPathname = await tryGetLocalizedPathname(
+        request,
+        pathname,
+        hrefLang,
+        "none",
+      );
+      if (!localizedPathname) return null;
+      const url = getRequestUrl(request, routeUrl);
+      url.pathname = buildLocalizedRelativeUrl(hrefLang, localizedPathname);
+      return { hrefLang, href: url.toString() };
+    }),
   );
+  return urls.filter((url) => url !== null);
 }

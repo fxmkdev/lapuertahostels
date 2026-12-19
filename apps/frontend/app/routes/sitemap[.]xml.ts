@@ -16,18 +16,21 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
     });
   }
 
-  const [pages] = await Promise.all([getAllPages()]);
+  const pages = await getAllPages();
+  const { origin } = getCanonicalRequestUrl(request, url);
 
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     ${(settings.publishedLocales.publishedLocales as LocaleConfig[])
       .flatMap((l) =>
-        pages.map(
-          (p) => `  <url>
-    <loc>${getCanonicalRequestUrl(request, url).origin}${buildLocalizedRelativeUrl(l.id, p.pathname[l.id])}</loc>
-    <lastmod>${p.updatedAt.split("T")[0]}</lastmod>
-  </url>`,
-        ),
+        pages.flatMap((page) => {
+          const pathname = page.pathname?.[l.id];
+          if (!pathname?.trim()) return [];
+          return `  <url>
+    <loc>${origin}${buildLocalizedRelativeUrl(l.id, pathname)}</loc>
+    <lastmod>${page.updatedAt.split("T")[0]}</lastmod>
+  </url>`;
+        }),
       )
       .join("\n")}
 </urlset>`;
@@ -43,7 +46,7 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
 
 async function getAllPages() {
   return (await loadData(`pages`, "all", 0, {})).docs as {
-    pathname: Record<string, string>;
+    pathname?: Record<string, string | null | undefined>;
     updatedAt: string;
   }[];
 }
