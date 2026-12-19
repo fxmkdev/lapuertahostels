@@ -60,11 +60,13 @@ Content fingerprints do not independently track mutable upstream Docker tags.
 
 ## Builder isolation and concurrency
 
-Image preparation uses the reusable Prepare Image workflow. Fly builds select
-`--depot-scope app` against the existing staging app, so frontend and CMS have
-separate builders and persistent layer caches. Builder sizing is unchanged. The
-first build for each app may be slower while its new builder cache warms;
-validated registry images remain reusable without contacting a builder.
+Image preparation uses the reusable Prepare Image workflow. Frontend builds
+select `--depot-scope app` against the existing staging app. CMS builds select
+`--depot=false --remote-only`, keeping Docker layers and pnpm/Next cache mounts
+on Fly's remote builder instead of the temporary GitHub runner. Cache reuse
+depends on that builder retaining its storage; builder recreation or cache
+eviction requires warming it again. Builder sizing is unchanged. Validated
+registry images remain reusable without contacting a builder.
 
 Each staging app has one image-preparation job running at a time across all PRs,
 main pushes, and manual runs. Other jobs wait in a `queue: max` concurrency
@@ -304,10 +306,10 @@ while the newer revision continued running, confirming that image requests do
 not cancel the deployment lifecycle.
 
 The CMS disables Depot after repeated Depot image-export failures during the
-media migration. With the pinned Fly CLI, CI prefers a local Docker daemon when
-Depot is disabled; the hosted runner provides that daemon. Frontend builds
-retain their app-scoped Depot cache. Cancellation handling and per-app build
-concurrency apply to both.
+media migration. The December 19 follow-up adds `--remote-only` because the
+pinned Fly CLI otherwise prefers the hosted runner's local Docker daemon in CI.
+Frontend builds retain their app-scoped Depot cache. Cancellation handling and
+per-app build concurrency apply to both.
 
 ## First-batch performance validation (2026-11-28)
 
@@ -428,8 +430,6 @@ uses the available local daemon when Depot is disabled. The CMS helper sets
 temporary runner's Docker daemon, rather than a persistent Fly builder. There is
 no separate remote-builder acquisition interval in these probes.
 
-The Dockerfile cache mounts and late version argument remain useful when a
-builder retains cache, but this CI path needs persistent storage or explicit
-cache transport to benefit across runners. Changing builder selection or adding
-cache transport remains outside this batch. The separate, scope-keyed pnpm cache
-used by ordinary CI jobs is unaffected.
+This probe predates the December 19 `--remote-only` fix. The Dockerfile cache
+mounts and late version argument require the selected builder to retain cache.
+The separate, scope-keyed pnpm cache used by ordinary CI jobs is unaffected.

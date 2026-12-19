@@ -89,7 +89,11 @@ function flyBuild({ app, imageApp, imageTag, buildTag, appVersion }) {
     "--config",
     `apps/${app}/fly.build.toml`,
     "--build-only",
-    ...(app === "cms" ? ["--depot=false"] : ["--depot-scope", "app"]),
+    // In CI, flyctl otherwise prefers the runner's disposable Docker daemon
+    // when Depot is disabled. Keep CMS layers and cache mounts on Fly instead.
+    ...(app === "cms"
+      ? ["--depot=false", "--remote-only"]
+      : ["--depot-scope", "app"]),
     "--build-arg",
     `APP_VERSION=${appVersion}`,
     "--image-label",

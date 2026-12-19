@@ -267,8 +267,13 @@ await prepareImage(${JSON.stringify({ ...inputs, app })}, {
           if (error.code !== "ESRCH") throw error;
         }
       });
-      if (app === "cms") assert(args.includes("--depot=false"));
-      else assert.equal(args[args.indexOf("--depot-scope") + 1], "app");
+      if (app === "cms") {
+        assert(args.includes("--depot=false"));
+        assert(args.includes("--remote-only"));
+      } else {
+        assert.equal(args[args.indexOf("--depot-scope") + 1], "app");
+        assert(!args.includes("--remote-only"));
+      }
       helper.kill(signal);
       const [code] = await exit;
       // Even a clean child exit after cancellation must not continue aliasing.
