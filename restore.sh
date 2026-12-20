@@ -14,4 +14,4 @@ set +a
 test -d ".backup/$BACKUP_DATABASE_NAME"
 test -d .media-backup
 
-exec node apps/cms/scripts/restore-locked.mjs
+exec node apps/cms/scripts/media-backup.mjs restore

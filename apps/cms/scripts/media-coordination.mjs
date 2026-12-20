@@ -144,13 +144,16 @@ export function coordination(db, bucket) {
         throw error;
       }
     }
-    async function batch(work) {
+    async function batch(work, keys = []) {
+      if (keys.length > 8) throw new Error("Oversized cleanup batch");
       if (kind !== "cleanup" || lost) throw new Error("Invalid cleanup owner");
       await waitUntil(
         () =>
           change(
             { ...mine, writers: absent, "job.batch": absent },
-            { $set: { "job.batch": true } },
+            // Persist the possible mutation set before issuing any storage
+            // requests. It survives a crash and never enters the public report.
+            { $set: { "job.batch": { keys } } },
           ),
         120000,
       );

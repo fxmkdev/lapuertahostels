@@ -37,7 +37,11 @@ test.skipIf(!bucket)(
       await store.retire(key, []);
       const state = await store.state(key);
       expect(state.isPublic).toBe(false);
-      expect(state.tags.some((t) => t.Key === "retired-at")).toBe(true);
+      const clock = state.tags.find((t) => t.Key === "retired-at")?.Value;
+      expect(clock).toBeTruthy();
+      expect(
+        state.tags.find((t) => t.Key === "media-private-since")?.Value,
+      ).toBe(clock);
       expect([403, 404]).toContain(await anonymous());
       expect(await store.read(key)).toEqual(body);
       await write();

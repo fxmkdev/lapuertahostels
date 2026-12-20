@@ -132,12 +132,14 @@ queued Fly lifecycle groups with deployment, preview cleanup and snapshots.
 The first successful retirement after the last reference disappears sets and
 verifies a private
 [Tigris object ACL](https://www.tigrisdata.com/docs/objects/acl.md) and writes
-an ISO UTC `retired-at` tag. At least 14 full days later, a subsequent scan can
-delete the object only if it is still private and unused. Object age never
-authorizes deletion. Missing, future or invalid dates and public objects restart
-retirement. Regeneration republishes the key and clears the clock before saving
-its manifest. Cleanup also repairs stale permissions and tags on referenced
-derivatives. Unrelated tags survive retirement and reactivation.
+matching ISO UTC `retired-at` and `media-private-since` tags together. A legacy
+`retired-at` tag alone cannot establish when private access began. Missing or
+mismatched tags restart the clock. At least 14 full days later, a subsequent
+scan can delete the object only if it is still private and unused. Object age
+never authorizes deletion. Missing, future or invalid dates and public objects
+restart retirement. Regeneration republishes the key and clears the clock before
+saving its manifest. Cleanup also repairs stale permissions and tags on
+referenced derivatives. Unrelated tags survive retirement and reactivation.
 
 Cleanup examines all database media records, including hidden manifests, legacy
 thumbnails and prefixed originals. Any one reference protects a shared key. Only
@@ -239,22 +241,27 @@ After a failed run, inspect the private worker logs and the bucket document in
 `media-maintenance`. A heartbeat older than 15 seconds is diagnostic only. Never
 automatically expire ownership. If an owner remains, confirm the recorded
 Machine or local process has stopped, stop competing maintenance, check for
-outstanding storage operations and reconcile the affected keys against the
-current manifests and ACLs. Keep editing paused during ambiguous recovery.
-Remove only the confirmed dead owner's `job` or `writers.<id>` field with a
-conditional update matching its exact ID. Remove an empty `writers` map
-atomically with its last entry. Preserve the deployment binding and revision.
-Run a dry run and verify referenced images, then resume editing and retry. A
-successful apply closes the failure issue.
+outstanding storage operations and reconcile every key in `job.batch.keys`
+against current manifests and ACLs. These keys stay in the private database.
+Keep editing paused during ambiguous recovery. Remove only the confirmed dead
+owner's `job` or `writers.<id>` field with a conditional update matching its
+exact ID. Remove an empty `writers` map atomically with its last entry. Preserve
+the deployment binding and revision. Run a dry run and verify referenced images,
+then resume editing and retry. A successful apply closes the failure issue.
 
-`backup.sh` excludes the coordination collection. `restore.sh` acquires
-exclusive ownership, preserves the existing deployment binding and credentials,
-replaces ordinary content and restores only referenced optimized objects.
-Unreferenced target derivatives stay subject to cleanup. A failed restore leaves
-a restoreIncomplete flag blocking writers and cleanup until a successful restore
-retry. Keep the target offline during disaster recovery, verify originals,
-thumbnails and derivative checksums, reconcile public access and retirement tags
-before reopening. Test recovery on a separate database and bucket first.
+`backup.sh` takes the maintenance lock, excludes the coordination collection and
+keeps a full private copy of the bucket. It leaves `.backup/.incomplete` on
+transfer failure or concurrent media edits. Repeat the backup to clear the
+marker. `restore.sh` refuses marked backups. Both scripts require installed CMS
+dependencies and reject a bucket inconsistent with the target database binding.
+`restore.sh` acquires exclusive ownership, preserves the existing deployment
+binding and credentials, replaces ordinary content and restores only referenced
+optimized objects. Unreferenced target derivatives stay subject to cleanup. A
+failed restore leaves a restoreIncomplete flag blocking writers and cleanup
+until a successful restore retry. Keep the target offline during disaster
+recovery, verify originals, thumbnails and derivative checksums, reconcile
+public access and retirement tags before reopening. Test recovery on a separate
+database and bucket first.
 
 ## Cutover runbook
 

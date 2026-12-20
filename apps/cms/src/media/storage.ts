@@ -116,7 +116,10 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
     if (!result.TagSet) throw new Error("Missing tag response");
     return result.TagSet;
   }
-  const other = (tags: Tag[]) => tags.filter((t) => t.Key !== "retired-at");
+  const other = (tags: Tag[]) =>
+    tags.filter(
+      (t) => t.Key !== "retired-at" && t.Key !== "media-private-since",
+    );
   async function replace(key: string, TagSet: Tag[]) {
     if (TagSet.length)
       await mutate(
@@ -163,7 +166,7 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
         }),
       );
       const current = await tags(key);
-      if (current.some((t) => t.Key === "retired-at"))
+      if (other(current).length !== current.length)
         await replace(key, other(current));
       if (enabled && !(await publicAccess(key)))
         throw new Error("Derivative is private");
@@ -177,12 +180,16 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
     },
     async retire(key: string, current: Tag[]) {
       // Invalidate any stale clock before making this object private.
-      if (current.some((t) => t.Key === "retired-at"))
+      if (other(current).length !== current.length)
         await replace(key, other(current));
       await access(key, false);
+      // Legacy cleanup wrote retired-at on public objects. Bind the retirement
+      // clock to this successful ACL check in the same tag-set update.
+      const timestamp = new Date().toISOString();
       await replace(key, [
         ...other(current),
-        { Key: "retired-at", Value: new Date().toISOString() },
+        { Key: "retired-at", Value: timestamp },
+        { Key: "media-private-since", Value: timestamp },
       ]);
     },
     async remove(key: string) {

@@ -255,7 +255,7 @@ if (
       await execute(fly, report, reader);
     }
   } catch {
-    report.failed = 1;
+    report.failed ||= 1;
     console.error(
       "Media maintenance failed. Inspect private Fly logs and deployment configuration.",
     );

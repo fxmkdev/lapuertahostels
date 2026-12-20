@@ -40,6 +40,10 @@ test(
       await assert.rejects(editor.claim("cleanup"));
       await assert.rejects(editor.claim("backfill"));
       await assert.rejects(editor.claim("restore"));
+      await assert.rejects(
+        owner.batch(async () => {}, Array(9).fill("key")),
+        /Oversized/,
+      );
       const events = [];
       let pending;
       await owner.batch(async () => {
@@ -60,6 +64,10 @@ test(
       await next;
       assert.deepEqual(events, ["writer", "cleanup"]);
       assert.equal(await worker.revision(), 2);
+      assert.equal(
+        (await collection.findOne({ _id: "media" })).job.batch,
+        undefined,
+      );
       await owner.release();
       const restore = await editor.claim("restore");
       await assert.rejects(worker.claim("writer"));
@@ -98,10 +106,13 @@ test(
         gate.run("cleanup", (owner) =>
           owner.batch(async () => {
             throw new AmbiguousMutation("timeout");
-          }),
+          }, ["optimized/a", "optimized/b"]),
         ),
       );
-      assert((await db.collection("media-maintenance").findOne({})).job.batch);
+      assert.deepEqual(
+        (await db.collection("media-maintenance").findOne({})).job.batch.keys,
+        ["optimized/a", "optimized/b"],
+      );
       await assert.rejects(gate.claim("cleanup"));
     } finally {
       await db.dropDatabase();

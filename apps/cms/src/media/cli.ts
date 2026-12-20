@@ -85,7 +85,7 @@ async function run() {
       try {
         await cleanup(client.db(), store, apply, report, summary);
       } catch (error) {
-        summary.failed++;
+        summary.failed ||= 1;
         throw error;
       } finally {
         await client.close();

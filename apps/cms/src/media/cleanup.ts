@@ -108,13 +108,17 @@ export function classify(
 ) {
   if (refs.originals.has(key) || !generatedKey(key)) return "skipped";
   const value = state.tags.find((t) => t.Key === "retired-at")?.Value;
+  const verified = state.tags.find(
+    (t) => t.Key === "media-private-since",
+  )?.Value;
   if (refs.variants.has(key))
-    return !state.isPublic || value !== undefined
+    return !state.isPublic || value !== undefined || verified !== undefined
       ? "would-restore"
       : "referenced";
   const date = new Date(value ?? "");
   if (
     state.isPublic ||
+    verified !== value ||
     !Number.isFinite(date.getTime()) ||
     date.toISOString() !== value ||
     date.getTime() > now
@@ -162,30 +166,15 @@ async function settled<T, R>(items: T[], task: (item: T) => Promise<R>) {
     return result.value;
   });
 }
-export async function reconcile(
-  items: Item[],
-  read: () => Promise<Inventory>,
-  store: Pick<MediaStore, "state" | "retire" | "restore" | "remove">,
-  batch: (work: () => Promise<void>) => Promise<void>,
-  options: Options,
-  summary: Summary,
-  report: (entry: object) => Promise<void>,
-  now = Date.now,
-) {
-  const refs = await read();
-  summary.records = refs.records;
-  summary.references = new Set([...refs.originals, ...refs.variants]).size;
-  summary.objects = items.length;
-  const present = new Set(items.map((i) => i.key));
-  if (present.size !== items.length)
-    throw new Error("Duplicate storage listing entry");
-  for (const key of [...refs.variants, ...refs.originals])
-    if (key.startsWith("optimized/") && !present.has(key))
-      throw new Error("Incomplete derivative inventory");
 
-  const candidates: (Item & { action: Action })[] = [];
-  let eligible = 0;
-  function record(
+type Store = Pick<MediaStore, "state" | "retire" | "restore" | "remove">;
+type Candidate = Item & {
+  action: "would-delete" | "would-restore" | "would-retire";
+};
+type Batch = (work: () => Promise<void>, keys: string[]) => Promise<void>;
+const batchSize = 8;
+function recorder(summary: Summary, now: () => number) {
+  return function record(
     item: Item,
     action: Action | "retired" | "restored" | "deleted",
     state?: State,
@@ -206,27 +195,15 @@ export async function reconcile(
         );
     }
     return { key: item.key, bytes: item.bytes, status: action };
-  }
-  for (let i = 0; i < items.length; i += 8) {
-    const entries = await settled(items.slice(i, i + 8), async (item) => {
-      if (!generatedKey(item.key) || refs.originals.has(item.key))
-        return record(item, "skipped");
-      eligible++;
-      const state = await store.state(item.key);
-      const action = classify(item.key, refs, state, now());
-      if (
-        options.apply &&
-        (action === "would-restore" ||
-          (action === "would-retire" && options.retire) ||
-          (action === "would-delete" && options.remove))
-      ) {
-        candidates.push({ ...item, action });
-        return;
-      }
-      return record(item, action, state);
-    });
-    for (const entry of entries) if (entry) await report(entry);
-  }
+  };
+}
+
+function checkThreshold(
+  candidates: Candidate[],
+  eligible: number,
+  options: Options,
+  summary: Summary,
+) {
   const destructive = candidates.filter(
     (c) => c.action !== "would-restore",
   ).length;
@@ -243,29 +220,126 @@ export async function reconcile(
     (!options.override && destructive * 100 > eligible * options.limit)
   )
     throw new Error("Media cleanup safety threshold exceeded");
-  for (let i = 0; i < candidates.length; i += 8) {
-    const entries: object[] = [];
-    await batch(async () => {
-      const current = await read();
-      await settled(candidates.slice(i, i + 8), async (item) => {
-        const { key, action } = item;
-        const state = await store.state(key);
-        let result: ReturnType<typeof record>;
-        if (classify(key, current, state, now()) !== action)
-          result = record(item, "skipped");
-        else if (action === "would-delete") {
-          await store.remove(key);
-          result = record(item, "deleted");
-        } else if (action === "would-restore") {
-          await store.restore(key, state.tags);
-          result = record(item, "restored");
-        } else {
-          await store.retire(key, state.tags);
-          result = record(item, "retired");
+}
+
+async function plan(
+  items: Item[],
+  refs: Inventory,
+  store: Store,
+  options: Options,
+  summary: Summary,
+  report: (entry: object) => Promise<void>,
+  now: () => number,
+) {
+  summary.records = refs.records;
+  summary.references = new Set([...refs.originals, ...refs.variants]).size;
+  summary.objects = items.length;
+  const present = new Set(items.map((i) => i.key));
+  if (present.size !== items.length)
+    throw new Error("Duplicate storage listing entry");
+  for (const key of [...refs.variants, ...refs.originals])
+    if (key.startsWith("optimized/") && !present.has(key))
+      throw new Error("Incomplete derivative inventory");
+
+  const record = recorder(summary, now);
+  const candidates: Candidate[] = [];
+  let eligible = 0;
+  for (let i = 0; i < items.length; i += batchSize) {
+    const entries = await settled(
+      items.slice(i, i + batchSize),
+      async (item) => {
+        if (!generatedKey(item.key) || refs.originals.has(item.key))
+          return record(item, "skipped");
+        eligible++;
+        const state = await store.state(item.key);
+        const action = classify(item.key, refs, state, now());
+        if (
+          options.apply &&
+          (action === "would-restore" ||
+            (action === "would-retire" && options.retire) ||
+            (action === "would-delete" && options.remove))
+        ) {
+          candidates.push({ ...item, action });
+          return;
         }
-        if (result) entries.push(result);
-      });
-    });
+        return record(item, action, state);
+      },
+    );
+    for (const entry of entries) if (entry) await report(entry);
+  }
+
+  checkThreshold(candidates, eligible, options, summary);
+  return candidates;
+}
+
+async function applyCandidate(
+  item: Candidate,
+  current: Inventory,
+  store: Store,
+  record: ReturnType<typeof recorder>,
+  now: () => number,
+) {
+  const { key, action } = item;
+  const state = await store.state(key);
+  if (classify(key, current, state, now()) !== action)
+    return record(item, "skipped");
+  switch (action) {
+    case "would-delete":
+      await store.remove(key);
+      return record(item, "deleted");
+    case "would-restore":
+      await store.restore(key, state.tags);
+      return record(item, "restored");
+    case "would-retire":
+      await store.retire(key, state.tags);
+      return record(item, "retired");
+  }
+}
+
+export async function reconcile(
+  items: Item[],
+  read: () => Promise<Inventory>,
+  store: Store,
+  batch: Batch,
+  options: Options,
+  summary: Summary,
+  report: (entry: object) => Promise<void>,
+  now = Date.now,
+) {
+  const candidates = await plan(
+    items,
+    await read(),
+    store,
+    options,
+    summary,
+    report,
+    now,
+  );
+  const record = recorder(summary, now);
+  for (let i = 0; i < candidates.length; i += batchSize) {
+    const group = candidates.slice(i, i + batchSize);
+    const entries: object[] = [];
+    await batch(
+      async () => {
+        const current = await read();
+        await settled(group, async (item) => {
+          try {
+            const result = await applyCandidate(
+              item,
+              current,
+              store,
+              record,
+              now,
+            );
+            if (result) entries.push(result);
+          } catch (error) {
+            summary.failed++;
+            throw error;
+          }
+        });
+      },
+      group.map(({ key }) => key),
+    );
     for (const entry of entries) await report(entry);
   }
 }
@@ -298,7 +372,7 @@ export async function cleanup(
     },
     { step: "initialize" },
   );
-  async function scan(batch: (work: () => Promise<void>) => Promise<void>) {
+  async function scan(batch: Batch) {
     const items: Item[] = [];
     for await (const obj of listObjects(
       store.client,

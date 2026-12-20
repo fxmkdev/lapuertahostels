@@ -14,9 +14,15 @@ import { listObjects } from "./copy";
 const now = Date.parse("2026-12-19T07:23:00.000Z");
 const cutoff = now - 14 * 86400000;
 const key = `optimized/v1/${"f".repeat(64)}/50-50/natural-400x300.webp`;
+function verifiedTags(Value: string | undefined) {
+  return [
+    { Key: "retired-at", Value },
+    { Key: "media-private-since", Value },
+  ];
+}
 const old = {
   isPublic: false,
-  tags: [{ Key: "retired-at", Value: new Date(cutoff).toISOString() }],
+  tags: verifiedTags(new Date(cutoff).toISOString()),
 };
 const live = { isPublic: true, tags: [] };
 const refs = (...keys: string[]) => ({
@@ -56,7 +62,7 @@ test("only canonical, private, continuously retired objects can expire", () => {
       classify(
         key,
         refs(),
-        { isPublic: false, tags: [{ Key: "retired-at", Value }] },
+        { isPublic: false, tags: verifiedTags(Value) },
         now,
       ),
     ).toBe("would-retire");
@@ -74,6 +80,34 @@ test("only canonical, private, continuously retired objects can expire", () => {
   ])
     expect(generatedKey(unknown)).toBe(false);
 });
+test("legacy, partial and mismatched clocks cannot authorize deletion", async () => {
+  for (const tags of [
+    [old.tags[0]],
+    [old.tags[1]],
+    [old.tags[0], { ...old.tags[1], Value: new Date(now).toISOString() }],
+  ]) {
+    const state = { isPublic: false, tags };
+    expect(classify(key, refs(), state, now)).toBe("would-retire");
+    expect(classify(key, refs(key), { isPublic: true, tags }, now)).toBe(
+      "would-restore",
+    );
+    const store = mockStore();
+    store.state.mockResolvedValue(state);
+    await reconcile(
+      [item],
+      async () => refs(),
+      store,
+      batch,
+      { ...options, retire: false },
+      newSummary(),
+      vi.fn(),
+      () => now,
+    );
+    expect(store.remove).not.toHaveBeenCalled();
+    expect(store.retire).not.toHaveBeenCalled();
+  }
+});
+
 test("dry run has no side effects, including lock acquisition", async () => {
   const store = mockStore(),
     guard = vi.fn(),
@@ -141,7 +175,9 @@ test("deletes in guarded groups of eight and waits for all outstanding operation
     ...item,
     key: key.replace("400x", `${i + 1}x`),
   }));
-  const guard = vi.fn(batch);
+  const guard = vi.fn(async (work: () => Promise<void>, _keys: string[]) =>
+    work(),
+  );
   await reconcile(
     items,
     async () => refs(),
@@ -153,9 +189,15 @@ test("deletes in guarded groups of eight and waits for all outstanding operation
     () => now,
   );
   expect(guard).toHaveBeenCalledTimes(3);
+  expect(guard.mock.calls.map(([, keys]) => keys.length)).toEqual([8, 8, 1]);
+  expect(guard.mock.calls.flatMap(([, keys]) => keys).sort()).toEqual(
+    items.map(({ key }) => key).sort(),
+  );
   let completed = false;
+  const failures = newSummary();
   store.remove
     .mockRejectedValueOnce(new Error("interrupted"))
+    .mockRejectedValueOnce(new Error("second failure"))
     .mockImplementationOnce(async () => {
       await new Promise((r) => setTimeout(r, 10));
       completed = true;
@@ -167,11 +209,13 @@ test("deletes in guarded groups of eight and waits for all outstanding operation
       store,
       batch,
       options,
-      newSummary(),
+      failures,
       vi.fn(),
       () => now,
     ),
   ).rejects.toThrow("interrupted");
+  expect(failures.failed).toBe(2);
+  expect(failures.deleted).toBe(6);
   expect(completed).toBe(true);
 });
 test("empty or invalid Mongo inventories and incomplete storage listings fail closed", async () => {
@@ -250,6 +294,10 @@ test("ACL verification precedes retirement and unrelated tags survive retirement
   expect(send.mock.calls[2][0].input.Tagging.TagSet).toEqual([
     other,
     { Key: "retired-at", Value: expect.any(String) },
+    {
+      Key: "media-private-since",
+      Value: send.mock.calls[2][0].input.Tagging.TagSet[1].Value,
+    },
   ]);
   send
     .mockResolvedValueOnce({})
@@ -279,7 +327,7 @@ test("retire, retry, reuse and retire again start a fresh 14-day clock", async (
   store.retire.mockImplementation(async () => {
     state = {
       isPublic: false,
-      tags: [{ Key: "retired-at", Value: new Date(clock).toISOString() }],
+      tags: verifiedTags(new Date(clock).toISOString()),
     };
   });
   store.restore.mockImplementation(async () => {
