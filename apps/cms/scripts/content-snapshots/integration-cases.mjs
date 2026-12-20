@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { publish, restore, mongoTool } from "./snapshot.mjs";
+import { coordination } from "../media-coordination.mjs";
 import { assertMigrationHistory } from "./integration-history.mjs";
 
 async function assertMediaCategories(db, context) {
@@ -179,8 +180,12 @@ async function assertRestoredMedia(context) {
   );
   assert.equal(await derivative.Body.transformToString(), "optimized-bytes");
   assert.equal(derivative.ContentType, "image/webp");
-  assert.equal(derivative.CacheControl, "public, max-age=31536000, immutable");
+  assert.equal(derivative.CacheControl, "public, max-age=86400, immutable");
   assert.equal(derivative.Metadata.sha256, "preserved-metadata");
+  const stale = await s3.send(
+    new GetObjectCommand({ Bucket: targetBucket, Key: "optimized/stale.webp" }),
+  );
+  assert.equal(await stale.Body.transformToString(), "retained");
   await assert.rejects(
     s3.send(new GetObjectCommand({ Bucket: targetBucket, Key: "stale.png" })),
   );
@@ -245,4 +250,15 @@ export async function applyPendingMigration(context) {
   await assertMigrationHistory(target, context.source, pendingMigration);
   await assertMediaCategories(target, context);
   await assertCredentials(context);
+}
+
+export async function concurrentMediaCapture(context) {
+  const gate = coordination(context.source, context.sourceBucket);
+  let attempts = 0;
+  const id = await publish(context.env, async (command, args) => {
+    await mongoTool(command, args);
+    if (++attempts === 1) await gate.run("writer", async () => {});
+  });
+  assert.equal(attempts, 2);
+  assert.equal((await context.reader.json("latest.json")).id, id);
 }

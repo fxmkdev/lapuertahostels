@@ -148,18 +148,6 @@ export async function verifyMedia(
     }
   }
 }
-export async function referencedKeys(payload: Payload) {
-  const keys = new Set<string>();
-  for await (const doc of mediaDocuments(payload)) {
-    keys.add(getOriginalObjectKey(doc));
-    for (const size of Object.values(doc.sizes ?? {}))
-      if (size?.filename)
-        keys.add(getOriginalObjectKey({ ...doc, filename: size.filename }));
-    for (const variant of readImageManifest(doc.imageVariants)?.variants ?? [])
-      keys.add(variant.key);
-  }
-  return keys;
-}
 export function canRemoveDerivative(
   key: string,
   retiredAt: Date | undefined,

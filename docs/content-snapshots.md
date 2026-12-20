@@ -103,8 +103,12 @@ hours. Individual objects must be smaller than 5 GB. Verification discards each
 object after checking it. Verification and media transfers process up to four
 files of at most 4 MiB each concurrently; larger files run alone. Scratch space
 must accommodate the database archive plus the larger of 16 MiB or the largest
-media object. Image manifests and their referenced derivatives are included and
-checked; restored derivatives retain immutable cache controls.
+media object. All ordinary files and referenced originals, legacy thumbnails and
+derivatives are included. Unused optimized objects stay out of new snapshots.
+The publisher checks the media writer revision around the archive and media
+transfers, retries a changed capture up to twice and leaves the previous latest
+pointer on failure. The environment-local media-maintenance collection is never
+exported.
 
 These exports are for content refreshes, not point-in-time disaster recovery.
 Production editing remains available during export, so concurrent edits can span
@@ -126,12 +130,15 @@ out of these environments during deployments: staging/preview content is
 replaced.
 
 The release command validates the pinned snapshot again, performs a MongoDB
-restore dry run, copies media, removes stale target media, replaces content and
-restores source migration history with explicit source/destination namespace
-mapping. It preserves target `users`, `api-keys` and `payload-preferences`,
-clears transient locks/jobs, and then runs Payload migrations. Application
-environment secrets and external API keys remain configured on their existing
-Fly apps.
+restore dry run and acquires exclusive media ownership. It replaces content and
+source migration history with explicit namespace mapping, then uses restored
+media records to filter even older snapshot artifacts. It restores referenced
+derivatives with one-day immutable cache headers and public access, removes
+stale ordinary target files and leaves unreferenced optimized objects to
+[automated cleanup](media-storage.md#automated-derivative-cleanup). It preserves
+target `users`, `api-keys` and `payload-preferences`, clears transient
+locks/jobs, and then runs Payload migrations. Application environment secrets
+and external API keys remain configured on their existing Fly apps.
 
 Only explicitly enabled staging/preview app names and the configured target
 database are accepted. Production's release command runs migrations without a

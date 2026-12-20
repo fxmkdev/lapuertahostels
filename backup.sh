@@ -14,7 +14,7 @@ if [ -d .backup ]; then
   tar -czf .previous-backup.tar.gz .backup
   rm -r .backup
 fi
-mongodump --uri "$BACKUP_DATABASE_URI" --db "$BACKUP_DATABASE_NAME" --out .backup
+mongodump --excludeCollection media-maintenance --uri "$BACKUP_DATABASE_URI" --db "$BACKUP_DATABASE_NAME" --out .backup
 
 echo "Backing up Tigris bucket…"
 AWS_ACCESS_KEY_ID="$MEDIA_STORAGE_ACCESS_KEY_ID" \

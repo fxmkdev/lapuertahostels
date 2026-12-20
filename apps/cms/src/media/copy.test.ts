@@ -1,13 +1,9 @@
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { expect, test, vi } from "vitest";
+import { inventory } from "./cleanup";
 import { copyObject, copyBatch } from "./copy";
-import {
-  canRemoveDerivative,
-  backfillMedia,
-  referencedKeys,
-  verifyMedia,
-} from "./maintenance";
+import { canRemoveDerivative, backfillMedia, verifyMedia } from "./maintenance";
 import type { S3Client } from "@aws-sdk/client-s3";
 import type { Payload } from "payload";
 const object = (value: string) => ({
@@ -162,38 +158,38 @@ test("cleanup protects referenced files, originals, and the retention window", (
 });
 
 test("cleanup reference inventory protects originals and legacy thumbnails in the reserved namespace", async () => {
-  const payload = {
-    find: vi.fn().mockResolvedValue({
-      docs: [
-        {
-          id: "legacy",
-          filename: "original.jpg",
-          _objectKey: "optimized/legacy",
-          sizes: { thumbnail: { filename: "thumbnail.jpg" } },
-          imageVariants: {
-            recipeVersion: 1,
-            sourceHash: "a".repeat(64),
+  const docs = [
+    {
+      id: "legacy",
+      filename: "original.jpg",
+      _objectKey: "optimized/legacy",
+      sizes: { thumbnail: { filename: "thumbnail.jpg" } },
+      imageVariants: {
+        recipeVersion: 1,
+        sourceHash: "a".repeat(64),
+        focalX: 50,
+        focalY: 50,
+        variants: [
+          {
+            preset: "natural",
+            key: "optimized/derived.webp",
+            width: 100,
+            height: 100,
+            mimeType: "image/webp",
             focalX: 50,
             focalY: 50,
-            variants: [
-              {
-                preset: "natural",
-                key: "optimized/derived.webp",
-                width: 100,
-                height: 100,
-                mimeType: "image/webp",
-                focalX: 50,
-                focalY: 50,
-                sha256: "b".repeat(64),
-              },
-            ],
+            sha256: "b".repeat(64),
           },
-        },
-      ],
-      hasNextPage: false,
+        ],
+      },
+    },
+  ];
+  const { originals, variants } = await inventory({
+    collection: () => ({
+      find: () => ({ sort: () => ({ batchSize: () => docs }) }),
     }),
-  } as unknown as Payload;
-  const references = await referencedKeys(payload);
+  } as never);
+  const references = new Set([...originals, ...variants]);
   expect(references).toEqual(
     new Set([
       "optimized/legacy/original.jpg",

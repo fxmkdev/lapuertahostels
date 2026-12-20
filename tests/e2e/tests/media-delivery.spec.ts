@@ -9,6 +9,15 @@ test.setTimeout(120_000);
 const cmsUrl = (path: string) =>
   new URL(path, process.env.CMS_BASE_URL).toString();
 const cleanup: string[] = [];
+async function publicBytes(url: string) {
+  const response = await fetch(url);
+  expect(response.ok).toBeTruthy();
+  return Buffer.from(await response.arrayBuffer());
+}
+test.beforeEach(async ({ context }) => {
+  // The suite's API key belongs only on CMS API requests.
+  await context.setExtraHTTPHeaders({});
+});
 test.afterEach(async ({ request }) => {
   for (const path of cleanup.splice(0).reverse())
     await request.delete(cmsUrl(path));
@@ -111,17 +120,11 @@ test("uploads and replacements preserve originals and publish immutable WebP fil
   expect(response.ok(), await response.text()).toBeTruthy();
   let media = (await response.json()).doc as Media;
   cleanup.push(`/api/media/${media.id}`);
-  expect(
-    await (
-      await request.get(media.url!, { headers: { Authorization: "" } })
-    ).body(),
-  ).toEqual(uploaded);
+  expect(await publicBytes(media.url!)).toEqual(uploaded);
   expect(media.thumbnailURL).toContain("/optimized/");
-  const thumbnail = await request.get(media.thumbnailURL!, {
-    headers: { Authorization: "" },
-  });
-  expect(thumbnail.ok()).toBeTruthy();
-  expect(thumbnail.headers()["content-type"]).toContain("image/webp");
+  const thumbnail = await fetch(media.thumbnailURL!);
+  expect(thumbnail.ok).toBeTruthy();
+  expect(thumbnail.headers.get("content-type")).toContain("image/webp");
   const originalManifest = readImageManifest(media.imageVariants)!;
   expect(originalManifest).toBeDefined();
   const content = await createPage({
@@ -144,12 +147,11 @@ test("uploads and replacements preserve originals and publish immutable WebP fil
   const image = page.getByTestId("full-image");
   await expect(image).toHaveJSProperty("complete", true);
   const oldUrl = await image.evaluate((el: HTMLImageElement) => el.currentSrc);
-  const oldResponse = await request.get(oldUrl, {
-    headers: { Authorization: "" },
-  });
-  expect(oldResponse.headers()["content-type"]).toContain("image/webp");
-  expect(oldResponse.headers()["cache-control"]).toContain("immutable");
-  const oldBytes = await oldResponse.body();
+  const oldResponse = await fetch(oldUrl);
+  expect(oldResponse.headers.get("content-type")).toContain("image/webp");
+  expect(oldResponse.headers.get("cache-control")).toContain("max-age=86400");
+  expect(oldResponse.headers.get("cache-control")).toContain("immutable");
+  const oldBytes = Buffer.from(await oldResponse.arrayBuffer());
 
   const focal = await request.patch(cmsUrl(`/api/media/${media.id}`), {
     data: { focalX: 100, focalY: 0 },
@@ -163,16 +165,8 @@ test("uploads and replacements preserve originals and publish immutable WebP fil
   await expect
     .poll(() => image.evaluate((el: HTMLImageElement) => el.currentSrc))
     .not.toBe(oldUrl);
-  expect(
-    await (
-      await request.get(oldUrl, { headers: { Authorization: "" } })
-    ).body(),
-  ).toEqual(oldBytes);
-  expect(
-    await (
-      await request.get(media.url!, { headers: { Authorization: "" } })
-    ).body(),
-  ).toEqual(uploaded);
+  expect(await publicBytes(oldUrl)).toEqual(oldBytes);
+  expect(await publicBytes(media.url!)).toEqual(uploaded);
 
   const replacement = await readFile("./assets/courtyard-orientation-6.jpg");
   const changed = await request.patch(cmsUrl(`/api/media/${media.id}`), {
@@ -191,11 +185,7 @@ test("uploads and replacements preserve originals and publish immutable WebP fil
   expect(readImageManifest(replaced.imageVariants)?.sourceHash).not.toBe(
     originalManifest.sourceHash,
   );
-  expect(
-    await (
-      await request.get(replaced.url!, { headers: { Authorization: "" } })
-    ).body(),
-  ).toEqual(replacement);
+  expect(await publicBytes(replaced.url!)).toEqual(replacement);
   expect(forbiddenRequests).toEqual([]);
 });
 
@@ -236,18 +226,18 @@ test("video playback and byte ranges are delivered directly by Tigris", async ({
   expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
   const media = (await uploaded.json()).doc as Media;
   cleanup.push(`/api/media/${media.id}`);
-  const range = await request.get(media.url!, {
-    headers: { Authorization: "", Range: "bytes=0-15" },
+  const range = await fetch(media.url!, {
+    headers: { Range: "bytes=0-15" },
   });
-  expect(range.status()).toBe(206);
-  expect(await range.body()).toEqual(bytes.subarray(0, 16));
+  expect(range.status).toBe(206);
+  expect(Buffer.from(await range.arrayBuffer())).toEqual(bytes.subarray(0, 16));
   const content = await createPage({
     hero: [{ blockType: "HeroVideo", video: media.id }],
   });
   cleanup.push(`/api/pages/${content.id}`);
   await page.goto(content.pathname!);
   const video = page.locator("video");
-  await expect(video).toHaveAttribute("src", /tigrisfiles\.io/);
+  expect((await video.getAttribute("src"))?.split("?")[0]).toBe(media.url);
   await expect
     .poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState))
     .toBeGreaterThanOrEqual(2);

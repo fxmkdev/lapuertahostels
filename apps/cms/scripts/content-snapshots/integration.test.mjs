@@ -50,6 +50,10 @@ test(
         "release restores source history before applying real pending Payload migrations",
         () => cases.applyPendingMigration(context),
       );
+      await t.test(
+        "media writes during archive capture require a fresh export",
+        () => cases.concurrentMediaCapture(context),
+      );
     });
   },
 );

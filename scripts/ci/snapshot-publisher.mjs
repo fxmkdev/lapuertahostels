@@ -33,8 +33,7 @@ function publisherConfig(source, app) {
     restart: { policy: "no" },
   };
 }
-async function launchPublisher(fly, app, source, name, dir) {
-  const config = publisherConfig(source, app);
+export async function launchWorker(fly, app, source, name, dir, config) {
   const file = join(dir, "machine.json");
   await writeFile(file, JSON.stringify(config));
   fly.run(
@@ -55,7 +54,7 @@ async function launchPublisher(fly, app, source, name, dir) {
       "--restart",
       "no",
     ],
-    { stdio: "inherit" },
+    { stdio: "pipe", timeout: 120000 },
   );
   const machine = (await fly.machines(app)).find(
     (machine) => machine.name === name,
@@ -68,6 +67,9 @@ export async function cleanupPublisher(
   name = publisherName(fly.env, true),
 ) {
   const app = required(fly.env, "SNAPSHOT_PRODUCTION_APP");
+  await removeWorker(fly, app, name);
+}
+export async function removeWorker(fly, app, name) {
   const machine = (await fly.machines(app)).find(
     (machine) => machine.name === name,
   );
@@ -89,7 +91,14 @@ export async function publish(fly) {
   const name = publisherName(fly.env);
   const dir = await mkdtemp(join(tmpdir(), "snapshot-machine-"));
   try {
-    const machine = await launchPublisher(fly, app, running[0], name, dir);
+    const machine = await launchWorker(
+      fly,
+      app,
+      running[0],
+      name,
+      dir,
+      publisherConfig(running[0], app),
+    );
     await fly.completed(app, machine.id);
   } finally {
     // The workflow also invokes this after cancellation, when Node's finally

@@ -176,7 +176,7 @@ export async function optimizeImage({
     return [{ recipe, region, outputWidth, outputHeight, identity }];
   });
   const encodes = new Map<string, Promise<ImageVariant>>();
-  const variants = await Promise.all(
+  const results = await Promise.allSettled(
     outputs.map(({ recipe, region, outputWidth, outputHeight, identity }) => {
       const geometry = JSON.stringify([
         region.left,
@@ -225,6 +225,10 @@ export async function optimizeImage({
       return encoded.then((variant) => ({ ...variant, preset: recipe.preset }));
     }),
   );
+  const variants = results.map((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
   return {
     recipeVersion: IMAGE_RECIPE_VERSION,
     sourceHash,

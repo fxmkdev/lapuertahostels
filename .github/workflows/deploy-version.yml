@@ -392,6 +392,7 @@ jobs:
           FLY_MEMORY: ${{ vars.FLY_MEMORY }}
           FLY_CPU_KIND: ${{ vars.FLY_CPU_KIND }}
           FLY_CPUS: ${{ vars.FLY_CPUS }}
+          MEDIA_OBJECT_ACLS_ENABLED: ${{ vars.MEDIA_OBJECT_ACLS_ENABLED }}
           MEDIA_STORAGE_ENDPOINT: ${{ vars.MEDIA_STORAGE_ENDPOINT }}
           MEDIA_STORAGE_REGION: ${{ vars.MEDIA_STORAGE_REGION }}
           MEDIA_STORAGE_BUCKET: ${{ vars.MEDIA_STORAGE_BUCKET }}

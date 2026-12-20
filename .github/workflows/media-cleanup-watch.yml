@@ -1,0 +1,41 @@
+name: Check Media Cleanup
+on:
+  schedule:
+    - cron: "43 11 * * *"
+  workflow_run:
+    workflows: [Deploy, Build]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  check:
+    if:
+      github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [production, staging, preview]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: media-watch-${{ matrix.target }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check last successful apply
+        if:
+          contains(fromJSON('["retire","delete","both"]'),
+          vars[format('MEDIA_CLEANUP_{0}', matrix.target)])
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: node scripts/ci/media-alerts.mjs watch

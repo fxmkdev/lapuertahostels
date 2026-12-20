@@ -1,3 +1,8 @@
+import {
+  finishStandalone,
+  isMediaWrite,
+  registerWriter,
+} from "../../media/writers";
 import { APIError } from "payload";
 import { readImageManifest } from "@lapuertahostels/payload-types";
 import type {
@@ -204,18 +209,27 @@ export function Media({
     fields,
     hooks: {
       beforeOperation: [
-        ({ operation, req }) => {
+        async ({ operation, req }) => {
+          if (!isMediaWrite(operation)) return;
           if (
             process.env.MEDIA_WRITES_PAUSED === "true" &&
-            !req.context.mediaMaintenance &&
-            ["create", "update", "delete", "updateByID", "deleteByID"].includes(
-              operation,
-            )
+            !req.context.mediaMaintenance
           )
             throw new APIError(
               "Media editing is temporarily paused for maintenance",
               503,
             );
+          if (mediaStore) await registerWriter(req, mediaStore.bucket);
+        },
+      ],
+      afterOperation: [
+        async ({ operation, req }) => {
+          if (isMediaWrite(operation)) await finishStandalone(req);
+        },
+      ],
+      afterError: [
+        async ({ req }) => {
+          await finishStandalone(req);
         },
       ],
       beforeChange: [
