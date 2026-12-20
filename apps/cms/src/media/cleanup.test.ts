@@ -144,6 +144,39 @@ test("changing references or retirement state while waiting never deletes a reus
     expect(store.retire).not.toHaveBeenCalled();
   }
 });
+test("blocked applies report all projected actions without counting completed mutations", async () => {
+  const removeKey = key.replace("400x", "200x");
+  const restoreKey = key.replace("400x", "800x");
+  const store = mockStore();
+  store.state.mockResolvedValueOnce(live);
+  const summary = newSummary();
+  const guard = vi.fn();
+  await expect(
+    reconcile(
+      [item, { ...item, key: removeKey }, { ...item, key: restoreKey }],
+      async () => refs(restoreKey),
+      store,
+      guard,
+      { ...options, limit: 20 },
+      summary,
+      vi.fn(),
+      () => now,
+    ),
+  ).rejects.toThrow("threshold");
+  expect(summary).toMatchObject({
+    overLimit: 1,
+    wouldRetire: 1,
+    wouldDelete: 1,
+    wouldRestore: 1,
+    retired: 0,
+    deleted: 0,
+    restored: 0,
+    retiredBytes: 0,
+    deletedBytes: 0,
+  });
+  expect(guard).not.toHaveBeenCalled();
+});
+
 test("threshold is checked before any writes and deletion can be independently disabled", async () => {
   const store = mockStore();
   const run = (changes: Partial<typeof options>) =>

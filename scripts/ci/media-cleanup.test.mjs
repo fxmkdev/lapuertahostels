@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   settings,
   workerConfig,
@@ -69,6 +73,42 @@ function logs(summary) {
     .map((message) => JSON.stringify({ message }, null, 2))
     .join("\n");
 }
+test("the workflow entry point launches, reads and removes a worker for each target", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "media-cleanup-cli-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("./media-cleanup.mjs", import.meta.url));
+  const stub = new URL("./test-helpers/media-fly.mjs", import.meta.url);
+  for (const target of ["production", "staging", "preview"]) {
+    const preview = target === "preview";
+    const mode = preview ? "dry-run" : "apply";
+    const expected = preview
+      ? { ...metrics, retired: 0, retiredBytes: 0, wouldRetire: 1 }
+      : metrics;
+    execFileSync(process.execPath, ["--import", stub.href, script], {
+      cwd,
+      timeout: 10000,
+      env: {
+        ...env,
+        TARGET: target,
+        MODE: mode,
+        GITHUB_EVENT_NAME: preview ? "workflow_dispatch" : "schedule",
+        FLY_API_TOKEN: "worker",
+        MEDIA_FLY_READER: "reader",
+        FLY_ORG: "test",
+        FLY_PREVIEW_CMS_APP_PREFIX: "cms-preview",
+        TEST_TEMPLATE: JSON.stringify(machine(preview ? "staging" : target)),
+        TEST_LOGS: logs(expected),
+      },
+    });
+    const read = (name) => JSON.parse(readFileSync(join(cwd, name), "utf8"));
+    assert.deepEqual(read("media-metrics.json"), expected);
+    const config = read("worker.json");
+    assert.equal(config.env.DEPLOYMENT_ENVIRONMENT, target);
+    assert.equal(config.init.cmd.at(-1), mode);
+    assert.equal(read("removed.json"), target);
+  }
+});
+
 test("only trusted workflows, compatible deployments and explicitly enabled policies can apply", async () => {
   const fly = { env, machines: async () => [machine()] };
   assert.throws(() => settings({ ...env, GITHUB_REF: "refs/pull/1/merge" }));

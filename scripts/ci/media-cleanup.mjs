@@ -220,7 +220,7 @@ if (
 ) {
   const env = process.env;
   const fly = new FlyMachines(env);
-  const { app, name } = settings(env);
+  const { app, name, target } = settings(env);
   const report = {};
   const command = process.argv[2];
   try {

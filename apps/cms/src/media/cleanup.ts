@@ -152,6 +152,7 @@ function checkThreshold(
   eligible: number,
   options: Options,
   summary: Summary,
+  record: ReturnType<typeof recorder>,
 ) {
   const destructive = candidates.filter(
     (c) => c.action !== "would-restore",
@@ -167,8 +168,11 @@ function checkThreshold(
     options.limit <= 0 ||
     options.limit > 100 ||
     (!options.override && destructive * 100 > eligible * options.limit)
-  )
+  ) {
+    // Only enabled actions bypassed the recorder during planning.
+    for (const item of candidates) record(item, item.action);
     throw new Error("Media cleanup safety threshold exceeded");
+  }
 }
 
 async function plan(
@@ -217,7 +221,7 @@ async function plan(
     for (const entry of entries) if (entry) await report(entry);
   }
 
-  checkThreshold(candidates, eligible, options, summary);
+  checkThreshold(candidates, eligible, options, summary, record);
   return candidates;
 }
 
