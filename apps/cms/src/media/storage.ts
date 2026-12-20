@@ -77,6 +77,14 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
         Grantee.ID === response.Owner?.ID
       )
         continue;
+      // Tigris also grants the bucket organization's admins full control.
+      // Only the AllUsers read grant establishes public access.
+      if (
+        Grantee?.Type === "Group" &&
+        Grantee.URI === "https://groups.tigris.dev/org/admins" &&
+        Permission === "FULL_CONTROL"
+      )
+        continue;
       if (
         Grantee?.URI === "http://acs.amazonaws.com/groups/global/AllUsers" &&
         Permission === "READ"

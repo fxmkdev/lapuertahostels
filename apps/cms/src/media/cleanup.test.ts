@@ -307,6 +307,10 @@ test("ACL verification precedes retirement and unrelated tags survive retirement
         Grantee: { Type: "CanonicalUser", ID: "a" },
         Permission: "FULL_CONTROL",
       },
+      {
+        Grantee: { Type: "Group", URI: "https://groups.tigris.dev/org/admins" },
+        Permission: "FULL_CONTROL",
+      },
     ],
   };
   const other = { Key: "retain-me", Value: "true" };
@@ -330,9 +334,14 @@ test("ACL verification precedes retirement and unrelated tags survive retirement
     .mockResolvedValueOnce({})
     .mockResolvedValueOnce({})
     .mockResolvedValueOnce({
+      ...owner,
       Grants: [
+        ...owner.Grants,
         {
-          Grantee: { URI: "http://acs.amazonaws.com/groups/global/AllUsers" },
+          Grantee: {
+            Type: "Group",
+            URI: "http://acs.amazonaws.com/groups/global/AllUsers",
+          },
           Permission: "READ",
         },
       ],
@@ -343,6 +352,22 @@ test("ACL verification precedes retirement and unrelated tags survive retirement
   send.mockResolvedValueOnce({}).mockResolvedValueOnce({ Grants: [] });
   await expect(store.retire(key, [])).rejects.toThrow("permissions");
   expect(send).toHaveBeenCalledTimes(8);
+  for (const [URI, Permission] of [
+    ["https://groups.tigris.dev/org/admins", "READ"],
+    ["https://groups.tigris.dev/org/unknown", "FULL_CONTROL"],
+    ["http://acs.amazonaws.com/groups/global/AllUsers", "FULL_CONTROL"],
+  ]) {
+    send.mockResolvedValueOnce({ TagSet: [] }).mockResolvedValueOnce({
+      ...owner,
+      Grants: [
+        ...owner.Grants,
+        { Grantee: { Type: "Group", URI }, Permission },
+      ],
+    });
+    await expect(store.state(key)).rejects.toThrow(
+      "Unexpected object permissions",
+    );
+  }
   store.client.destroy();
 });
 
