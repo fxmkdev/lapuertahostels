@@ -71,6 +71,25 @@ test("application E2E retains prerequisites, digests, coverage and typechecking"
   assert.match(e2e, /name: playwright-report-application/);
   assert.match(job("mobile-checks"), /name: playwright-report-mobile/);
 });
+test("E2E forwards the object ACL flag only to its CMS", () => {
+  assert.match(
+    job("e2e-tests"),
+    /MEDIA_OBJECT_ACLS_ENABLED:\s+\$\{\{ vars\.E2E_TESTS_MEDIA_OBJECT_ACLS_ENABLED \}\}/,
+  );
+  const compose = readFileSync(
+    new URL("../../tests/e2e/docker-compose.yml", import.meta.url),
+    "utf8",
+  );
+  const [frontend, cms] = compose.split("\n  cms:\n");
+  assert.doesNotMatch(frontend, /MEDIA_OBJECT_ACLS_ENABLED/);
+  assert(
+    cms
+      .split("\n  mongo:\n")[0]
+      .includes(
+        "MEDIA_OBJECT_ACLS_ENABLED: ${MEDIA_OBJECT_ACLS_ENABLED:-false}",
+      ),
+  );
+});
 test("result gate waits for all three suites before promoting validated images", () => {
   const result = job("ci-result");
   assert.match(result, /if: always\(\)/);
