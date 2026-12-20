@@ -49,11 +49,21 @@ test("enables only editorial entities and uses native active-locale publishing",
   expect(
     config.globals!.filter((item) => item.versions).map((item) => item.slug),
   ).toEqual(["common", "footer"]);
+  for (const collection of config.collections!.filter(
+    (item) => item.versions,
+  )) {
+    expect(collection.versions).toEqual({
+      maxPerDoc: 100,
+      drafts: { autosave: { interval: 800 } },
+    });
+  }
+  for (const global of config.globals!.filter((item) => item.versions)) {
+    expect(global.versions).toEqual({
+      max: 100,
+      drafts: { autosave: { interval: 800 } },
+    });
+  }
   const pages = config.collections![0];
-  expect(pages.versions).toEqual({
-    maxPerDoc: 100,
-    drafts: { autosave: true },
-  });
   const req = { context: {} } as PayloadRequest;
   const hook = pages.hooks!.beforeOperation![0];
   const readArgs = { draft: true };

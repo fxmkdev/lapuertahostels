@@ -30,7 +30,10 @@ export const editorialDraftsPlugin: Plugin = (config) => {
   }
   for (const collection of config.collections ?? []) {
     if (!editorialCollections.has(collection.slug)) continue;
-    collection.versions = { maxPerDoc: 100, drafts: { autosave: true } };
+    collection.versions = {
+      maxPerDoc: 100,
+      drafts: { autosave: { interval: 800 } },
+    };
     collection.access = {
       ...collection.access,
       read: readEditorialContent,
@@ -64,7 +67,10 @@ export const editorialDraftsPlugin: Plugin = (config) => {
   }
   for (const global of config.globals ?? []) {
     if (!editorialGlobals.has(global.slug)) continue;
-    global.versions = { max: 100, drafts: { autosave: true } };
+    global.versions = {
+      max: 100,
+      drafts: { autosave: { interval: 800 } },
+    };
     global.access = {
       ...global.access,
       read: readEditorialContent,

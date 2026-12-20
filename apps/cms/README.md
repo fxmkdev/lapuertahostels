@@ -6,10 +6,10 @@ Pages, Brands, Banners, Common, and Footer use Payload's native
 [Versions](https://payloadcms.com/docs/versions/overview),
 [Drafts](https://payloadcms.com/docs/versions/drafts), and
 [Autosave](https://payloadcms.com/docs/versions/autosave). Edits save as drafts
-after an 800 ms debounce; wait for the saved indicator before closing the
-editor. New page editors start with an empty draft, so a brand can be chosen
-before its first complete save. Required fields are validated when publishing,
-while drafts may remain incomplete.
+after an explicitly configured 800 ms debounce; wait for the saved indicator
+before closing the editor. New page editors start with an empty draft, so a
+brand can be chosen before its first complete save. Required fields are
+validated when publishing, while drafts may remain incomplete.
 
 New brands receive an ID automatically so Payload can create their initial
 draft. Existing brand IDs and IDs supplied when creating content through the API
