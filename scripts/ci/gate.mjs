@@ -20,18 +20,12 @@ function requireSuccess(needs, name) {
       `Required job ${name}: ${needs[name]?.result ?? "missing"}`,
     );
 }
-export function validatePrerequisites(needs) {
-  for (const name of [
-    "version",
-    "detect-changes",
-    "ci-tests",
-    "admit-images",
-    "frontend-build-push",
-    "cms-build-push",
-  ])
-    requireSuccess(needs, name);
-  if (needs["admit-images"].outputs.current !== "true")
-    throw new Error("Image requests were not admitted for this PR revision");
+export function validateMobilePrerequisites(needs) {
+  requireSuccess(needs, "ci-tests");
+  requireSuccess(needs, "detect-changes");
+  validateChangeFlags(needs);
+}
+function validateChangeFlags(needs) {
   const changed = needs["detect-changes"].outputs;
   for (const flag of [
     "frontend_changed",
@@ -43,13 +37,27 @@ export function validatePrerequisites(needs) {
     if (!["true", "false"].includes(changed?.[flag]))
       throw new Error(`Missing change flag: ${flag}`);
   }
+  return changed;
+}
+export function validatePrerequisites(needs, apps = ["frontend", "cms"]) {
+  for (const name of [
+    "version",
+    "detect-changes",
+    "ci-tests",
+    "admit-images",
+    ...apps.map((app) => `${app}-build-push`),
+  ])
+    requireSuccess(needs, name);
+  if (needs["admit-images"].outputs.current !== "true")
+    throw new Error("Image requests were not admitted for this PR revision");
+  const changed = validateChangeFlags(needs);
   if (changed.types_changed === "true")
     requireSuccess(needs, "verify-cms-types");
   else if (!["success", "skipped"].includes(needs["verify-cms-types"]?.result))
     throw new Error(
       "CMS type verification did not succeed or intentionally skip",
     );
-  for (const app of ["frontend", "cms"]) {
+  for (const app of apps) {
     const { checks, built } = needs[`${app}-build-push`].outputs;
     if (
       !["true", "false"].includes(checks) ||
@@ -67,6 +75,8 @@ export function validatePrerequisites(needs) {
 }
 export function validate(needs) {
   validatePrerequisites(needs);
+  requireSuccess(needs, "mobile-checks");
+  requireSuccess(needs, "snapshot-integration");
   for (const [app, checks] of [
     ["frontend", frontendChecks],
     ["cms", cmsChecks],
@@ -90,6 +100,10 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const needs = JSON.parse(process.env.NEEDS ?? readFileSync(0, "utf8"));
-  if (process.argv[2] === "prerequisites") validatePrerequisites(needs);
+  if (process.argv[2] === "mobile-prerequisites")
+    validateMobilePrerequisites(needs);
+  else if (process.argv[2] === "snapshot-prerequisites")
+    validatePrerequisites(needs, ["cms"]);
+  else if (process.argv[2] === "prerequisites") validatePrerequisites(needs);
   else validate(needs);
 }

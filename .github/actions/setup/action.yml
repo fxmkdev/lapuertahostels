@@ -1,16 +1,19 @@
 name: "Setup"
 description: Sets up PNPM and Node.js
+inputs:
+  installation-scope:
+    description:
+      Dependency subset installed by this job (root, frontend, cms, e2e, mobile)
+    required: true
 runs:
   using: "composite"
   steps:
     - name: Install PNPM
       uses: pnpm/action-setup@v6
-    - name: Set up Node.js with PNPM cache
+    - name: Set up Node.js
       uses: actions/setup-node@v6
       with:
         node-version: ${{ env.NODE_VERSION }}
-        cache: "pnpm"
-        cache-dependency-path: pnpm-lock.yaml
     - name: Verify Node.js and PNPM versions
       shell: bash
       run: |
@@ -19,3 +22,24 @@ runs:
         test "$(node -p 'process.versions.node.split(".")[0]')" = "$NODE_VERSION"
         EXPECTED_PNPM_VERSION=$(node -p 'require("./package.json").packageManager.split("+")[0].slice("pnpm@".length)')
         test "$(pnpm --version)" = "$EXPECTED_PNPM_VERSION"
+    - name: Locate scoped PNPM store
+      id: store
+      shell: bash
+      env:
+        INSTALLATION_SCOPE: ${{ inputs.installation-scope }}
+      run: |
+        case "$INSTALLATION_SCOPE" in
+          root|frontend|cms|e2e|mobile) ;;
+          *) echo "Unknown installation scope: $INSTALLATION_SCOPE" >&2; exit 1 ;;
+        esac
+        echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Cache PNPM store
+      uses: actions/cache@v5
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key:
+          pnpm-v1-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION
+          }}-${{ inputs.installation-scope }}-${{ hashFiles('pnpm-lock.yaml',
+          'pnpm-workspace.yaml', '.npmrc', 'package.json',
+          'apps/*/package.json', 'libs/*/package.json', 'tests/*/package.json',
+          'patches/**') }}

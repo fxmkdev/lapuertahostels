@@ -89,7 +89,12 @@ function flyBuild({ app, imageApp, imageTag, buildTag, appVersion }) {
     "--config",
     `apps/${app}/fly.build.toml`,
     "--build-only",
-    ...(app === "cms" ? ["--depot=false"] : ["--depot-scope", "app"]),
+    // Keep both apps on persistent, app-scoped Depot builders. The pinned CLI's
+    // experimental pooled builder can otherwise override Depot selection.
+    "--depot=true",
+    "--depot-scope",
+    "app",
+    "--builder-pool=false",
     "--build-arg",
     `APP_VERSION=${appVersion}`,
     "--image-label",
