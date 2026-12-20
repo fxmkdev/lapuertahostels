@@ -83,6 +83,7 @@ test.each([
   ["empty grants", { Grants: [] }],
   ["admin group alone", { ...privateAcl, Grants: [admins] }],
   ["missing owner identity", { Grants: [owner, admins] }],
+  ["different owner", { ...privateAcl, Owner: { ID: "b" } }],
   [
     "owner without full control",
     { ...privateAcl, Grants: [{ ...owner, Permission: "READ" }, admins] },
