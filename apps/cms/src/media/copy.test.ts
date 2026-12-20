@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { expect, test, vi } from "vitest";
-import { inventory } from "./cleanup";
+import { inventory } from "./derivative-inventory";
 import { copyObject, copyBatch } from "./copy";
 import { canRemoveDerivative, backfillMedia, verifyMedia } from "./maintenance";
 import type { S3Client } from "@aws-sdk/client-s3";

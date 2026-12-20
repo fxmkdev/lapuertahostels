@@ -1,16 +1,10 @@
 // @vitest-environment node
 import { expect, test, vi } from "vitest";
 import type { Db } from "mongodb";
-import {
-  classify,
-  generatedKey,
-  inventory,
-  newSummary,
-  reconcile,
-  validateTarget,
-} from "./cleanup";
+import { classify, newSummary, reconcile, validateTarget } from "./cleanup";
 import { createMediaStore } from "./storage";
 import { listObjects } from "./copy";
+import { generatedKey, inventory } from "./derivative-inventory";
 const now = Date.parse("2026-12-19T07:23:00.000Z");
 const cutoff = now - 14 * 86400000;
 const key = `optimized/v1/${"f".repeat(64)}/50-50/natural-400x300.webp`;
@@ -357,4 +351,39 @@ test("retire, retry, reuse and retire again start a fresh 14-day clock", async (
   clock += 13 * 86400000;
   await run();
   expect(store.remove).toHaveBeenCalledOnce();
+});
+
+test("a writer committing across listing pages cannot invalidate the scan or lose its reused derivative", async () => {
+  const store = mockStore();
+  let current = refs();
+  async function* listing() {
+    yield item;
+    // The writer uploaded a second key behind the cursor, then committed both.
+    current = refs(key, key.replace("400x", "200x"));
+  }
+  const summary = newSummary();
+  await reconcile(
+    listing(),
+    async () => current,
+    store,
+    batch,
+    options,
+    summary,
+    vi.fn(),
+    () => now,
+  );
+  expect(summary.skipped).toBe(1);
+  expect(store.remove).not.toHaveBeenCalled();
+  await expect(
+    reconcile(
+      [item],
+      async () => current,
+      store,
+      batch,
+      options,
+      newSummary(),
+      vi.fn(),
+      () => now,
+    ),
+  ).rejects.toThrow("Incomplete derivative inventory");
 });
