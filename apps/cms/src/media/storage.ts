@@ -69,14 +69,18 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
   async function publicAccess(key: string) {
     const response = await client.send(new GetObjectAclCommand(params(key)));
     if (!response.Grants?.length) throw new Error("Missing object permissions");
+    let ownerVerified = false;
     let readable = false;
     for (const { Grantee, Permission } of response.Grants) {
       if (
         Grantee?.Type === "CanonicalUser" &&
         Grantee.ID &&
-        Grantee.ID === response.Owner?.ID
-      )
+        Grantee.ID === response.Owner?.ID &&
+        Permission === "FULL_CONTROL"
+      ) {
+        ownerVerified = true;
         continue;
+      }
       // Tigris also grants the bucket organization's admins full control.
       // Only the AllUsers read grant establishes public access.
       if (
@@ -86,12 +90,15 @@ export function createMediaStore(storage: MediaStorage, cleanup = false) {
       )
         continue;
       if (
-        Grantee?.URI === "http://acs.amazonaws.com/groups/global/AllUsers" &&
+        Grantee?.Type === "Group" &&
+        Grantee.URI === "http://acs.amazonaws.com/groups/global/AllUsers" &&
         Permission === "READ"
       )
         readable = true;
       else throw new Error("Unexpected object permissions");
     }
+    // An admin grant alone cannot establish that the ACL is complete.
+    if (!ownerVerified) throw new Error("Incomplete object permissions");
     return readable;
   }
   async function mutate(pending: Promise<unknown>) {

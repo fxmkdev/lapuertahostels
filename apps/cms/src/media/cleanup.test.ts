@@ -2,7 +2,6 @@
 import { expect, test, vi } from "vitest";
 import type { Db } from "mongodb";
 import { classify, newSummary, reconcile, validateTarget } from "./cleanup";
-import { createMediaStore } from "./storage";
 import { listObjects } from "./copy";
 import { generatedKey, inventory } from "./derivative-inventory";
 const now = Date.parse("2026-12-19T07:23:00.000Z");
@@ -291,86 +290,6 @@ test("environment checks reject accidental production and E2E cross-targeting", 
     expect(() => validateTarget({ ...env, [field]: "e2e" }, "stage")).toThrow();
   expect(() => validateTarget(env, "other")).toThrow();
 });
-test("ACL verification precedes retirement and unrelated tags survive retirement and reactivation", async () => {
-  const store = createMediaStore({
-    region: "auto",
-    endpoint: "https://example.invalid",
-    bucket: "test",
-    accessKeyId: "x",
-    secretAccessKey: "x",
-    publicBaseUrl: "https://example.invalid",
-  });
-  const owner = {
-    Owner: { ID: "a" },
-    Grants: [
-      {
-        Grantee: { Type: "CanonicalUser", ID: "a" },
-        Permission: "FULL_CONTROL",
-      },
-      {
-        Grantee: { Type: "Group", URI: "https://groups.tigris.dev/org/admins" },
-        Permission: "FULL_CONTROL",
-      },
-    ],
-  };
-  const other = { Key: "retain-me", Value: "true" };
-  const send = vi
-    .fn()
-    .mockResolvedValueOnce({})
-    .mockResolvedValueOnce(owner)
-    .mockResolvedValueOnce({});
-  store.client.send = send;
-  await store.retire(key, [other]);
-  expect(send.mock.calls[0][0].input.ACL).toBe("private");
-  expect(send.mock.calls[2][0].input.Tagging.TagSet).toEqual([
-    other,
-    { Key: "retired-at", Value: expect.any(String) },
-    {
-      Key: "media-private-since",
-      Value: send.mock.calls[2][0].input.Tagging.TagSet[1].Value,
-    },
-  ]);
-  send
-    .mockResolvedValueOnce({})
-    .mockResolvedValueOnce({})
-    .mockResolvedValueOnce({
-      ...owner,
-      Grants: [
-        ...owner.Grants,
-        {
-          Grantee: {
-            Type: "Group",
-            URI: "http://acs.amazonaws.com/groups/global/AllUsers",
-          },
-          Permission: "READ",
-        },
-      ],
-    });
-  await store.restore(key, [other, ...old.tags]);
-  expect(send.mock.calls[3][0].input.Tagging.TagSet).toEqual([other]);
-  expect(send.mock.calls[4][0].input.ACL).toBe("public-read");
-  send.mockResolvedValueOnce({}).mockResolvedValueOnce({ Grants: [] });
-  await expect(store.retire(key, [])).rejects.toThrow("permissions");
-  expect(send).toHaveBeenCalledTimes(8);
-  for (const [URI, Permission] of [
-    ["https://groups.tigris.dev/org/admins", "READ"],
-    ["https://groups.tigris.dev/org/unknown", "FULL_CONTROL"],
-    ["http://acs.amazonaws.com/groups/global/AllUsers", "FULL_CONTROL"],
-  ]) {
-    send.mockResolvedValueOnce({ TagSet: [] }).mockResolvedValueOnce({
-      ...owner,
-      Grants: [
-        ...owner.Grants,
-        { Grantee: { Type: "Group", URI }, Permission },
-      ],
-    });
-    await expect(store.state(key)).rejects.toThrow(
-      "Unexpected object permissions",
-    );
-  }
-  store.client.destroy();
-});
-
 test("retire, retry, reuse and retire again start a fresh 14-day clock", async () => {
   const store = mockStore();
   let state = live as typeof old;

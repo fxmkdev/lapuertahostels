@@ -144,6 +144,11 @@ restart retirement. Regeneration republishes the key and clears the clock before
 saving its manifest. Cleanup also repairs stale permissions and tags on
 referenced derivatives. Unrelated tags survive retirement and reactivation.
 
+ACL verification requires the object's owner to have full control. The Tigris
+organization admin group may also have full control. Only the `AllUsers` group
+with `READ` establishes public access. Incomplete or unexpected permissions stop
+cleanup before it can retire or delete that object.
+
 Cleanup examines all database media records, including hidden manifests, legacy
 thumbnails and prefixed originals. Any one reference protects a shared key. Only
 recognized recipe-1 derivative paths under `optimized/` qualify. Extend the
