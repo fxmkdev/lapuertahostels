@@ -77,10 +77,9 @@ test("result gate waits for all three suites before promoting validated images",
   for (const name of ["e2e-tests", "mobile-checks", "snapshot-integration"]) {
     assert.match(result, new RegExp(`- ${name}\\n`));
   }
-  assert(
-    result.indexOf("node scripts/ci/gate.mjs") <
-      result.indexOf("node scripts/ci/images.mjs promote"),
-  );
+  const gate = result.indexOf("node scripts/ci/gate.mjs");
+  const promote = result.indexOf("node scripts/ci/images.mjs promote");
+  assert(gate >= 0 && promote > gate);
 });
 test("pnpm caches isolate installation scopes and include toolchain and dependency inputs", () => {
   assert.match(setup, /installation-scope:[\s\S]*required: true/);
