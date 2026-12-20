@@ -163,6 +163,15 @@ async function seedSource(context) {
     imageVariants: { variants: [{ key: "optimized/test.webp" }] },
     category: categories[0]._id,
   });
+  for (const Bucket of [sourceBucket, context.targetBucket]) {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket,
+        Key: "optimized/stale.webp",
+        Body: Bucket === sourceBucket ? "private" : "retained",
+      }),
+    );
+  }
   await seedMigrationHistory(context);
   for (const name of [
     "users",
@@ -232,6 +241,11 @@ async function publishFixture(context) {
   context.id = await publish(env);
   context.manifest = await reader.json(`snapshots/${context.id}/manifest.json`);
   assert(!JSON.stringify(context.manifest).includes("must-never-export"));
+  assert(
+    !context.manifest.artifacts.some(
+      (a) => a.mediaKey === "optimized/stale.webp",
+    ),
+  );
   assert.deepEqual(
     context.manifest.migrations,
     (

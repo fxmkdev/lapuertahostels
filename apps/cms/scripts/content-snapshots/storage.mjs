@@ -54,7 +54,11 @@ export function storage(env, prefix) {
         ...(await fingerprint(file)),
       };
     },
-    async upload(key, file, { contentType, metadata, cacheControl } = {}) {
+    async upload(
+      key,
+      file,
+      { contentType, metadata, cacheControl, publicDerivative } = {},
+    ) {
       const { size } = await stat(file);
       if (size > 5_000_000_000)
         throw new Error("Snapshot objects must be smaller than 5 GB");
@@ -66,6 +70,9 @@ export function storage(env, prefix) {
           ContentLength: size,
           ContentType: contentType,
           CacheControl: cacheControl,
+          ...(prefix === "MEDIA_STORAGE" &&
+            publicDerivative &&
+            env.MEDIA_OBJECT_ACLS_ENABLED === "true" && { ACL: "public-read" }),
           Metadata: metadata,
         }),
       );
@@ -73,6 +80,7 @@ export function storage(env, prefix) {
     async list(prefix) {
       const objects = [];
       let ContinuationToken;
+      const seen = new Set();
       do {
         const page = await client.send(
           new ListObjectsV2Command({
@@ -82,6 +90,13 @@ export function storage(env, prefix) {
           }),
         );
         objects.push(...(page.Contents ?? []));
+        if (
+          typeof page.IsTruncated !== "boolean" ||
+          page.IsTruncated !== Boolean(page.NextContinuationToken) ||
+          (page.NextContinuationToken && seen.has(page.NextContinuationToken))
+        )
+          throw new Error("Incomplete snapshot listing");
+        seen.add(page.NextContinuationToken);
         ContinuationToken = page.IsTruncated
           ? page.NextContinuationToken
           : undefined;

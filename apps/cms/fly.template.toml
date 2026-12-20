@@ -19,10 +19,12 @@ primary_region = '$FLY_PRIMARY_REGION'
   cpus = $FLY_CPUS
   
 [deploy]
-  release_command = "node apps/cms/scripts/content-snapshots/cli.mjs release"
+  release_command = "node --import ./apps/cms/scripts/media-coordination.mjs apps/cms/scripts/content-snapshots/cli.mjs release"
   release_command_timeout = "30m"
 
 [env]
+  MEDIA_COORDINATION_VERSION = '1'
+  MEDIA_OBJECT_ACLS_ENABLED = '$MEDIA_OBJECT_ACLS_ENABLED'
   MEDIA_STORAGE_ENDPOINT = '$MEDIA_STORAGE_ENDPOINT'
   MEDIA_STORAGE_REGION = '$MEDIA_STORAGE_REGION'
   MEDIA_STORAGE_BUCKET = '$MEDIA_STORAGE_BUCKET'

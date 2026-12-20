@@ -18,6 +18,7 @@ import {
   temporary,
   completeSnapshot,
 } from "./artifacts.mjs";
+import { coordination } from "../media-coordination.mjs";
 import { publishMedia } from "./media.mjs";
 import { cleanup } from "./retention.mjs";
 
@@ -119,26 +120,62 @@ export async function publish(env, tool = mongoTool) {
   try {
     await client.connect();
     const db = client.db();
-    const source = await sourceState(db);
-    const manifest = await createManifest(env, db, source);
-    const migrations = await availableMigrations();
-    assertMigrationsCompatible(source.migrations, migrations, "Production");
-    await temporary(async (dir) => {
-      manifest.artifacts.push(
-        await archiveDatabase(env, db, source, store, manifest, dir, tool),
-      );
-      manifest.artifacts.push(
-        ...(await publishMedia(media, store, manifest, db, dir)),
-      );
-      assert.deepEqual(
-        await migrationNames(db),
-        source.migrations,
-        "Production migrations changed during snapshot export",
-      );
-      await completeSnapshot(store, manifest, migrations, dir);
+    const gate = coordination(db, media.bucket);
+    return await gate.run("publish", async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const source = await sourceState(db);
+          const manifest = await createManifest(env, db, source);
+          const migrations = await availableMigrations();
+          assertMigrationsCompatible(
+            source.migrations,
+            migrations,
+            "Production",
+          );
+          await temporary(async (dir) => {
+            const revision = await gate.revision();
+            if (revision == null)
+              throw new Error("Media changed during snapshot");
+            try {
+              manifest.artifacts.push(
+                await archiveDatabase(
+                  env,
+                  db,
+                  source,
+                  store,
+                  manifest,
+                  dir,
+                  tool,
+                ),
+              );
+              manifest.artifacts.push(
+                ...(await publishMedia(media, store, manifest, db, dir)),
+              );
+            } catch (error) {
+              if ((await gate.revision()) !== revision)
+                throw new Error("Media changed during snapshot", {
+                  cause: error,
+                });
+              throw error;
+            }
+            assert.deepEqual(
+              await migrationNames(db),
+              source.migrations,
+              "Production migrations changed during snapshot export",
+            );
+            if ((await gate.revision()) !== revision)
+              throw new Error("Media changed during snapshot");
+            await completeSnapshot(store, manifest, migrations, dir);
+          });
+          await cleanup(store, manifest.id);
+          return manifest.id;
+        } catch (error) {
+          if (attempt >= 2 || error.message !== "Media changed during snapshot")
+            throw error;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
     });
-    await cleanup(store, manifest.id);
-    return manifest.id;
   } finally {
     await client.close();
     store.close();

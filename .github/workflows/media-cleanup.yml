@@ -1,0 +1,141 @@
+name: Media Cleanup
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [staging, preview, production]
+        required: true
+      mode:
+        type: choice
+        options: [dry-run, apply]
+        required: true
+      provision_preview:
+        type: boolean
+        description:
+          Stage existing preview credentials on the empty maintenance app during
+          preview dry run
+        default: false
+      override_limit:
+        type: boolean
+        description: Bypass the volume limit after reviewing a dry run
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        env:
+          TARGET: ${{ inputs.target }}
+          MODE: ${{ inputs.mode }}
+          PRODUCTION: ${{ vars.MEDIA_CLEANUP_PRODUCTION }}
+          STAGING: ${{ vars.MEDIA_CLEANUP_STAGING }}
+          PREVIEW: ${{ vars.MEDIA_CLEANUP_PREVIEW }}
+        run: |
+          node <<'JS'
+          const env = process.env;
+          const include = [];
+          for (const target of ["production", "staging", "preview"]) {
+            const policy = env[target.toUpperCase()] || "off";
+            if (env.TARGET ? env.TARGET !== target : policy === "off") continue;
+            include.push({target, policy, mode: env.MODE || (policy === "dry-run" ? "dry-run" : "apply")});
+          }
+          if (include.length) require("node:fs").appendFileSync(env.GITHUB_OUTPUT, "matrix="+JSON.stringify({include})+"\n");
+          JS
+  cleanup:
+    needs: targets
+    if: needs.targets.outputs.matrix != ''
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: ${{ matrix.target }}-media-cleanup
+    concurrency:
+      group: fly-${{ matrix.target }}-lifecycle
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TARGET: ${{ matrix.target }}
+      MODE: ${{ matrix.mode }}
+      POLICY: ${{ matrix.policy }}
+      OVERRIDE: ${{ inputs.override_limit }}
+      LIMIT: ${{ vars.MEDIA_CLEANUP_LIMIT }}
+      MEDIA_CLEANUP_DATABASE: ${{ vars.MEDIA_CLEANUP_DATABASE }}
+      MEDIA_PREVIEW_APP: ${{ vars.MEDIA_PREVIEW_APP }}
+      SNAPSHOT_PRODUCTION_APP: ${{ vars.SNAPSHOT_PRODUCTION_APP }}
+      SNAPSHOT_STAGING_APP: ${{ vars.SNAPSHOT_STAGING_APP }}
+      FLY_PREVIEW_CMS_APP_PREFIX: ${{ vars.FLY_PREVIEW_CMS_APP_PREFIX }}
+      FLY_ORG: ${{ vars.FLY_ORG }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        with:
+          version: 0.5.11
+      - name: Provision shared preview worker secrets
+        if:
+          inputs.provision_preview && matrix.target == 'preview' && matrix.mode
+          == 'dry-run'
+        env:
+          FLY_API_TOKEN: ${{ secrets.MEDIA_CLEANUP_FLY_TOKEN }}
+          DATABASE_URI: ${{ secrets.PREVIEW_DATABASE_URI }}
+          MEDIA_STORAGE_ACCESS_KEY_ID:
+            ${{ secrets.PREVIEW_MEDIA_STORAGE_ACCESS_KEY_ID }}
+          MEDIA_STORAGE_SECRET_ACCESS_KEY:
+            ${{ secrets.PREVIEW_MEDIA_STORAGE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for name in DATABASE_URI MEDIA_STORAGE_ACCESS_KEY_ID MEDIA_STORAGE_SECRET_ACCESS_KEY; do
+            test -n "${!name}"
+            printf '%s=%s\n' "$name" "${!name}"
+          done | flyctl secrets import --stage --app "${MEDIA_PREVIEW_APP:-lapuertahostels-media-maintenance}"
+      - name: Run isolated cleanup
+        id: worker
+        env:
+          FLY_API_TOKEN: ${{ secrets.MEDIA_CLEANUP_FLY_TOKEN }}
+          MEDIA_FLY_READER: ${{ secrets.MEDIA_CLEANUP_FLY_READER }}
+        run: node scripts/ci/media-cleanup.mjs
+      - name: Remove the worker even on cancellation
+        if:
+          always() && steps.worker.outcome != 'skipped' && steps.worker.outcome
+          != ''
+        env:
+          FLY_API_TOKEN: ${{ secrets.MEDIA_CLEANUP_FLY_TOKEN }}
+        run: node scripts/ci/media-cleanup.mjs destroy
+      - name: Summarize cleanup and worker removal
+        if: always()
+        env:
+          STATUS: ${{ job.status }}
+        run: node scripts/ci/media-cleanup.mjs report
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name:
+            media-cleanup-${{ matrix.target }}-${{ matrix.mode }}-${{ job.status
+            }}
+          path: media-summary.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Report failures and recovery
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+        run: node scripts/ci/media-alerts.mjs

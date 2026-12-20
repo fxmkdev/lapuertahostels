@@ -14,6 +14,7 @@ import {
   temporary,
   verifySnapshot,
 } from "./artifacts.mjs";
+import { coordination } from "../media-coordination.mjs";
 import { restoreMedia } from "./media.mjs";
 
 function restoreArguments(env, db, manifest, files) {
@@ -63,8 +64,10 @@ export async function restore(env, id, tool = mongoTool) {
       );
       const args = restoreArguments(env, db, manifest, files);
       await tool("mongorestore", [...args, "--dryRun"]);
-      await restoreMedia(media, store, manifest, dir);
-      await replaceContent(db, args, tool);
+      await coordination(db, media.bucket).run("restore", async () => {
+        await replaceContent(db, args, tool);
+        await restoreMedia(media, store, manifest, dir, db);
+      });
       return manifest.id;
     });
   } finally {

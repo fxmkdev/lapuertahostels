@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { mapTransfers } from "./transfers.mjs";
-import { publishMedia } from "./media.mjs";
+import { publishMedia, restoreMedia } from "./media.mjs";
 
 test("small transfers are bounded, large files run alone, and order is stable", async () => {
   const input = [
@@ -45,18 +45,31 @@ test("snapshot publication rejects missing derivatives before transferring files
   };
   const db = {
     collection: () => ({
-      find: () => ({
-        toArray: async () => [
-          {
-            filename: "photo.jpg",
-            imageVariants: { variants: [{ key: "optimized/missing.webp" }] },
-          },
-        ],
-      }),
+      find: () => [
+        {
+          filename: "photo.jpg",
+          imageVariants: { variants: [{ key: "optimized/missing.webp" }] },
+        },
+      ],
     }),
   };
   await assert.rejects(
     publishMedia(media, {}, { id: "test" }, db, "unused"),
-    /Missing production derivative/,
+    /Missing snapshot derivative/,
+  );
+});
+
+test("legacy snapshot orphans are never made public and stale target derivatives are retained", async () => {
+  const media = {
+    list: async () => [{ Key: "optimized/old.webp" }, { Key: "obsolete.png" }],
+    upload: () => assert.fail("unreferenced artifact was uploaded"),
+    remove: async (keys) => assert.deepEqual(keys, ["obsolete.png"]),
+  };
+  await restoreMedia(
+    media,
+    {},
+    { artifacts: [{ kind: "media", mediaKey: "optimized/private.webp" }] },
+    "unused",
+    { collection: () => ({ find: () => [] }) },
   );
 });

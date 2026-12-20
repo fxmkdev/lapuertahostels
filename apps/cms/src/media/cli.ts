@@ -1,16 +1,13 @@
 import { writeFile, rename, readFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
-import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { MongoClient } from "mongodb";
+import { cleanup, newSummary } from "./cleanup";
+import { withMediaJob } from "../../scripts/media-coordination.mjs";
+import { S3Client } from "@aws-sdk/client-s3";
 import { getPayload } from "payload";
 import { createMediaStore, mediaStorageFromEnv } from "./storage";
 import { copyBatch, listObjects } from "./copy";
-import {
-  backfillMedia,
-  canRemoveDerivative,
-  referencedKeys,
-  verifyMedia,
-  mediaDocuments,
-} from "./maintenance";
+import { backfillMedia, verifyMedia, mediaDocuments } from "./maintenance";
 import { optimizeImage } from "./optimize";
 
 const [command = "help", mode = "dry-run", ...paths] = process.argv.slice(2);
@@ -18,8 +15,8 @@ const apply = mode === "apply";
 const reportFile = process.env.MEDIA_MIGRATION_REPORT;
 const results: object[] = [];
 async function report(value: object) {
-  results.push(value);
-  console.log(JSON.stringify(value));
+  if (reportFile) results.push(value);
+  if (!process.env.MEDIA_CLEANUP_RUN) console.log(JSON.stringify(value));
   if (reportFile) {
     const temporary = `${reportFile}.tmp`;
     await writeFile(
@@ -43,7 +40,7 @@ async function run() {
     ].includes(command)
   ) {
     console.log(
-      "Usage: pnpm --filter cms media <inventory|copy|verify-copy|backfill|verify|cleanup|benchmark> <dry-run|apply> [benchmark image paths...]\nReports: MEDIA_MIGRATION_REPORT. Copy source: SOURCE_STORAGE_ENDPOINT/REGION/BUCKET plus SOURCE_STORAGE_ACCESS_KEY_ID/SECRET_ACCESS_KEY or AWS_PROFILE. Backfill override: MEDIA_REGENERATE_ALL=true. Cleanup apply requires MEDIA_WRITES_PAUSED=true on all CMS machines and this process.",
+      "Usage: pnpm --filter cms media <inventory|copy|verify-copy|backfill|verify|cleanup|benchmark> <dry-run|apply> [benchmark image paths...]\nReports: MEDIA_MIGRATION_REPORT. Copy source: SOURCE_STORAGE_ENDPOINT/REGION/BUCKET plus SOURCE_STORAGE_ACCESS_KEY_ID/SECRET_ACCESS_KEY or AWS_PROFILE. Backfill override: MEDIA_REGENERATE_ALL=true. Cleanup requires an allowlisted target and coordinated CMS writers.",
     );
     return;
   }
@@ -79,8 +76,27 @@ async function run() {
   )
     throw new Error("Enable image optimization before applying the backfill");
   const storage = mediaStorageFromEnv();
-  const store = createMediaStore(storage);
+  const store = createMediaStore(storage, command === "cleanup");
   try {
+    if (command === "cleanup") {
+      const summary = newSummary();
+      const start = Date.now();
+      const client = new MongoClient(process.env.DATABASE_URI!);
+      try {
+        await cleanup(client.db(), store, apply, report, summary);
+      } catch (error) {
+        summary.failed ||= 1;
+        throw error;
+      } finally {
+        await client.close();
+        summary.savingsUsdPerMonth = (summary.deletedBytes / 2 ** 30) * 0.02;
+        console.log(
+          "MEDIA_CLEANUP " +
+            JSON.stringify({ ...summary, durationMs: Date.now() - start }),
+        );
+      }
+      return;
+    }
     if (
       ["copy", "verify-copy"].includes(command) ||
       (command === "inventory" && process.env.SOURCE_STORAGE_BUCKET)
@@ -159,40 +175,6 @@ async function run() {
           store,
         );
       if (command === "verify") await verifyMedia(payload, store, report);
-      if (command === "cleanup") {
-        if (apply && process.env.MEDIA_WRITES_PAUSED !== "true")
-          throw new Error(
-            "Pause media writes on all CMS machines before applying cleanup",
-          );
-        const references = await referencedKeys(payload);
-        for await (const object of listObjects(
-          store.client,
-          storage.bucket,
-          "optimized/",
-        )) {
-          if (references.has(object.Key!)) continue;
-          const retiredAt = await store.retiredAt(object.Key!);
-          if (!retiredAt) {
-            if (apply) await store.retire(object.Key!);
-            await report({
-              key: object.Key,
-              status: apply ? "retired" : "would-retire",
-            });
-          } else if (canRemoveDerivative(object.Key!, retiredAt, references)) {
-            if (apply)
-              await store.client.send(
-                new DeleteObjectCommand({
-                  Bucket: storage.bucket,
-                  Key: object.Key,
-                }),
-              );
-            await report({
-              key: object.Key,
-              status: apply ? "deleted" : "would-delete",
-            });
-          }
-        }
-      }
     } finally {
       await payload.destroy();
     }
@@ -201,8 +183,11 @@ async function run() {
   }
 }
 try {
-  await run();
+  if (apply && ["copy", "backfill"].includes(command))
+    await withMediaJob(process.env, command, run);
+  else await run();
 } catch (error) {
+  if (process.env.MEDIA_CLEANUP_RUN) throw new Error("Media cleanup failed");
   await report({
     status: "failed",
     error: error instanceof Error ? error.message : String(error),

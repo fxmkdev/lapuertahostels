@@ -12,6 +12,7 @@ export async function* listObjects(
   prefix?: string,
 ) {
   let token: string | undefined;
+  const seen = new Set<string>();
   do {
     const page = await client.send(
       new ListObjectsV2Command({
@@ -20,8 +21,20 @@ export async function* listObjects(
         ContinuationToken: token,
       }),
     );
-    for (const object of page.Contents ?? []) if (object.Key) yield object;
+    if (
+      typeof page.IsTruncated !== "boolean" ||
+      (page.KeyCount != null &&
+        page.KeyCount !== (page.Contents?.length ?? 0)) ||
+      page.IsTruncated !== Boolean(page.NextContinuationToken) ||
+      (page.NextContinuationToken && seen.has(page.NextContinuationToken))
+    )
+      throw new Error("Incomplete storage listing");
+    for (const object of page.Contents ?? []) {
+      if (!object.Key) throw new Error("Missing object key");
+      yield object;
+    }
     token = page.NextContinuationToken;
+    if (token) seen.add(token);
   } while (token);
 }
 export async function readObject(
@@ -90,7 +103,7 @@ export async function copyObject({
           Body: original.bytes,
           ContentType: original.ContentType,
           CacheControl: key.startsWith("optimized/")
-            ? "public, max-age=31536000, immutable"
+            ? "public, max-age=86400, immutable"
             : "public, max-age=300",
           Metadata: { ...original.Metadata, sha256: hash },
         }),

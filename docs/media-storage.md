@@ -56,10 +56,10 @@ it. Missing focal coordinates default to the center; legacy hero alignment
 remains available on the frontend. Metadata-only saves do not re-encode images.
 
 Immutable keys include a recipe version, original SHA-256, focal coordinates,
-and output dimensions. Derivatives receive a one-year immutable Cache-Control
+and output dimensions. Derivatives receive a one-day immutable Cache-Control
 header. Encoding/upload work is limited to two jobs per CMS process. Failed
 derivative generation aborts the media save. Already-uploaded orphan files are
-safe to remove with the explicit cleanup command after 14 days. Advance the
+eligible for cleanup 14 days after verified private retirement. Advance the
 recipe version when changing encoder settings or geometry, then run the
 backfill.
 
@@ -85,13 +85,14 @@ pnpm --filter cms media benchmark dry-run /absolute/path/photo.jpg
 Alternatively, omit the source credential pair and use an existing
 `AWS_PROFILE`; the default credential chain is used only by the migration source
 client. Inventory lists database media records; with source settings supplied,
-it also lists source objects. Copy commands do not initialize Payload or access
-the database. Copy and verification compare actual bytes with SHA-256, including
-multipart objects; ETags are not checksums. Existing matching targets are left
-alone. Copy and copy-verification process four objects at a time; progress
-reports are saved sequentially, including successful items from a failed batch.
-A retry scans again and only writes missing/changed files, retaining keys and
-prefixes. Target-only files are retained.
+it also lists source objects. Copy commands do not initialize Payload. Applying
+a copy requires the target DATABASE_URI for exclusive maintenance coordination.
+Copy and verification compare actual bytes with SHA-256, including multipart
+objects; ETags are not checksums. Existing matching targets are left alone. Copy
+and copy-verification process four objects at a time; progress reports are saved
+sequentially, including successful items from a failed batch. A retry scans
+again and only writes missing/changed files, retaining keys and prefixes.
+Target-only files are retained.
 
 Set `MEDIA_MIGRATION_REPORT` to a private absolute JSON file path to persist
 progress atomically after each object/document. A failure exits nonzero and
@@ -116,23 +117,151 @@ fails on missing objects, corrupt eligible images, or incomplete manifests for
 optimizable static images. Decode, encode, and storage failures for eligible
 uploads abort saves rather than falling back to originals.
 
-`MEDIA_WRITES_PAUSED=true` blocks media create/update/delete operations on the
-CMS, including focal saves. Maintenance backfills use a server-only request
-context to continue. Before applying cleanup, pause writes on all CMS machines
-and stop any backfill or other maintenance writers. Set this variable in the
-cleanup process too; cleanup and backfill must not run concurrently. Cleanup
-only removes unreferenced `optimized/` objects whose retirement tags are at
-least 14 days old; originals are protected. The first applied cleanup marks
-newly unreferenced files for retirement. A later cleanup may delete them after
-the window; file creation age alone never permits deletion. Regenerating/reusing
-a key clears its retirement tag before publishing the new reference. This also
-protects in-progress generations. Inspect the dry-run report first.
+## Automated derivative cleanup
 
-`backup.sh` and `restore.sh` use these Tigris settings with the AWS-compatible
-CLI. They retain the existing database settings and store objects in
-`.media-backup`. A restore replaces the target bucket contents, so run it only
-against the intended restore target. Keep backup data private and test
-restoration in a separate bucket and database before production cutover.
+**Media Cleanup** runs at 07:23 UTC daily (02:23 in Colombia) and supports
+manual dispatch from `main`. It starts one temporary Fly Machine per enabled
+environment, checks the exit code and removes the Machine. Production and
+staging use their own deployed CMS image digest. The shared preview database and
+bucket get one worker using the trusted staging digest in a separate Fly app
+without services or permanent Machines. E2E is excluded. These jobs share the
+queued Fly lifecycle groups with deployment, preview cleanup and snapshots.
+
+### Retention and public access
+
+The first successful retirement after the last reference disappears sets and
+verifies a private
+[Tigris object ACL](https://www.tigrisdata.com/docs/objects/acl.md) and writes
+matching ISO UTC `retired-at` and `media-private-since` tags together. A legacy
+`retired-at` tag alone cannot establish when private access began. Missing or
+mismatched tags restart the clock. At least 14 full days later, a subsequent
+scan can delete the object only if it is still private and unused. Object age
+never authorizes deletion. Missing, future or invalid dates and public objects
+restart retirement. Regeneration republishes the key and clears the clock before
+saving its manifest. Cleanup also repairs stale permissions and tags on
+referenced derivatives. Unrelated tags survive retirement and reactivation.
+
+Cleanup examines all database media records, including hidden manifests, legacy
+thumbnails and prefixed originals. Any one reference protects a shared key. Only
+recognized recipe-1 derivative paths under `optimized/` qualify. Extend the
+allowlist with tests when introducing a new recipe. Unknown paths and originals
+are skipped. Malformed manifests, an empty collection, incomplete listing or a
+missing listed reference fail closed.
+
+Public URLs usually stop working for new downloads within a day. Delays, failed
+runs or disabled retirement extend this period. Previously cached images may
+remain visible for up to the original one-year TTL. New derivatives have a
+one-day browser TTL. Already downloaded copies cannot be recalled. Staging and
+preview remain public and each uses its own reference inventory, so an older
+copy may remain accessible until that environment refreshes. The 14-day clock is
+independent in each environment. Private backups and completed content snapshots
+follow separate retention policies.
+
+### Configuration and rollout
+
+1. Keep repository variables `MEDIA_CLEANUP_STAGING`, `MEDIA_CLEANUP_PREVIEW`
+   and `MEDIA_CLEANUP_PRODUCTION` unset or `off` initially. Deploy compatible
+   CMS images through the usual release process. The release command requires
+   coordination version 1 and binds the database to its environment and bucket.
+   Do not enable cleanup while any legacy writer can access the bucket. Upgrade
+   or retire all legacy preview apps, including suspended Machines.
+2. Use dedicated `staging-media-cleanup`, `preview-media-cleanup` and
+   `production-media-cleanup` GitHub environments restricted to the `main`
+   branch. Keep the tag-only production CMS deployment policy intact. Each needs
+   `MEDIA_CLEANUP_DATABASE` (exact MongoDB name) and a `MEDIA_CLEANUP_FLY_TOKEN`
+   deploy secret scoped to its app. Use `lapuertahostels-cms-staging`,
+   `lapuertahostels-media-maintenance` and `lapuertahostels-cms`, respectively.
+   Preview also needs a read-only organization token in
+   `MEDIA_CLEANUP_FLY_READER` to discover shared writers and staging's digest.
+   Rotate the one-year tokens before expiry. No production database URI or
+   storage key goes through the runner.
+3. In Tigris enable object ACLs on the media buckets only, starting with
+   staging. Verify the scoped media credentials allow list, tag and ACL reads
+   and changes, and object deletion. Check a dedicated public, ACL-enabled
+   disposable bucket with the prefix `media-acl-test-` using
+   `TIGRIS_ACL_TEST_BUCKET`, `TIGRIS_ACL_TEST_KEY_ID` and
+   `TIGRIS_ACL_TEST_SECRET`. Run
+   `pnpm --filter @lapuertahostels/cms test src/media/tigris.test.ts`. It
+   writes, hides, reactivates and removes its own random fixture. Also verify
+   anonymous access through the actual staging delivery domain. Set
+   `MEDIA_OBJECT_ACLS_ENABLED=true` in the respective `*-cms` environment and
+   redeploy each writer. Keep this enabled even if scheduling is turned off.
+4. Dispatch **Media Cleanup** in `dry-run` mode for each target. On the first
+   preview run, select `provision_preview` to stage the existing preview
+   database and media secrets on the empty maintenance app. Repeat after
+   credential rotation. The worker must use the same region as the CMS and the
+   deployed `https://fly.storage.tigris.dev` endpoint. The CLI checks app,
+   bucket, endpoint, database name and the database's deployment binding.
+5. Set each repository policy to `dry-run` for scheduled observation. Review
+   counts, skipped keys and projected changes. Enable `retire` for staging and
+   preview first, then production. After 14 days inspect a dry run for each
+   environment before enabling `both`. Roll back to `retire` to suspend
+   deletion, `dry-run` to suspend all mutations, or `off` to stop scheduling.
+   The `delete` policy only expires already retired objects and repairs
+   references. Manual apply respects the selected policy. Never roll back to an
+   uncoordinated writer with cleanup enabled.
+
+By default an apply fails before modifying storage when new retirements and
+deletions together exceed 20% of recognized derivatives. Set
+`MEDIA_CLEANUP_LIMIT` in the cleanup environment to change the percentage.
+Review an anomalous dry run, verify the database and bucket pairing and confirm
+the affected records before using the manual `override_limit` switch. That
+switch cannot bypass reference, ACL or retention checks.
+
+### Coordination, reporting and recovery
+
+`MEDIA_WRITES_PAUSED=true` remains available for exceptional maintenance.
+Routine scans do not pause editing. A MongoDB `media-maintenance` document per
+bucket records active writers through commit or rollback. Cleanup waits for
+them, rechecks live references and permissions under exclusive ownership in
+batches of at most eight and yields to queued writers between batches. Writers
+wait up to ten seconds. A blocked cleanup batch times out after two minutes.
+Migration copies and restores exclude writers. Backfills, migrations, snapshot
+jobs and other cleanup runs cannot overlap cleanup.
+
+The CLI supports `media cleanup dry-run` and `media cleanup apply` inside the
+correctly configured maintenance environment. The worker supplies
+`MEDIA_CLEANUP_APP`, `MEDIA_CLEANUP_DATABASE`, `DEPLOYMENT_ENVIRONMENT`,
+`MEDIA_COORDINATION_VERSION=1`, `MEDIA_OBJECT_ACLS_ENABLED=true` and the
+`MEDIA_CLEANUP_RETIRE` and `MEDIA_CLEANUP_DELETE` switches. Prefer workflow
+dispatch. Keep `MEDIA_MIGRATION_REPORT` private when running locally.
+
+Review the numeric Actions summary and 30-day JSON artifact. They contain
+counts, storage requests, oldest retirement age, bytes and estimated monthly
+savings at the [Standard rate](https://www.tigrisdata.com/pricing/) of $0.02/GiB
+before allowances. Scans read metadata without downloading images. Fly logs and
+detailed reports must stay private. Failures update a single GitHub issue per
+environment. **Check Media Cleanup** also watches for more than 48 hours without
+a successful apply at 11:43 UTC and after builds and deployments. Start each
+apply policy with a successful manual apply. GitHub scheduling can be delayed or
+disabled, including during prolonged inactivity in a public repository.
+GitHub-only monitoring cannot detect a complete Actions outage.
+
+After a failed run, inspect the private worker logs and the bucket document in
+`media-maintenance`. A heartbeat older than 15 seconds is diagnostic only. Never
+automatically expire ownership. If an owner remains, confirm the recorded
+Machine or local process has stopped, stop competing maintenance, check for
+outstanding storage operations and reconcile every key in `job.batch.keys`
+against current manifests and ACLs. These keys stay in the private database.
+Keep editing paused during ambiguous recovery. Remove only the confirmed dead
+owner's `job` or `writers.<id>` field with a conditional update matching its
+exact ID. Remove an empty `writers` map atomically with its last entry. Preserve
+the deployment binding and revision. Run a dry run and verify referenced images,
+then resume editing and retry. A successful apply closes the failure issue.
+
+`backup.sh` takes the maintenance lock, excludes the coordination collection and
+keeps a full private copy of the bucket. It leaves `.backup/.incomplete` on
+transfer failure or concurrent media edits. Repeat the backup to clear the
+marker. `restore.sh` refuses marked backups. Both scripts require installed CMS
+dependencies and reject a bucket inconsistent with the target database binding.
+`restore.sh` acquires exclusive ownership, preserves the existing deployment
+binding and credentials, replaces ordinary content and restores only referenced
+optimized objects. Unreferenced target derivatives stay subject to cleanup. A
+failed restore leaves a restoreIncomplete flag blocking writers and cleanup
+until a successful restore retry. Keep the target offline during disaster
+recovery, verify originals, thumbnails and derivative checksums, reconcile
+public access and retirement tags before reopening. Test recovery on a separate
+database and bucket first.
 
 ## Cutover runbook
 
@@ -268,9 +397,9 @@ checksums, and traffic again. Then:
   object/database backups and their restores. Explicitly select the AWS profile,
   `eu-west-3` region, and `https://s3.eu-west-3.amazonaws.com` endpoint. Active
   Tigris buckets share these names; they remain the delivery storage.
-- Run derivative cleanup separately with all writers paused and maintenance jobs
-  stopped. Its retirement tags enforce a further 14-day minimum before
-  unreferenced derivatives can be deleted.
+- Follow the [automated cleanup rollout](#configuration-and-rollout)
+  independently of source retirement. The 14-day minimum starts at private
+  retirement.
 
 Remove private temporary credential files after migration. Keep checksum,
 restore, and cutover reports in the private backup bucket.

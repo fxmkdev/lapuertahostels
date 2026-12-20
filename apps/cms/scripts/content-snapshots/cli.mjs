@@ -1,3 +1,4 @@
+import { bindMediaTarget, withMediaJob } from "../media-coordination.mjs";
 import { appendFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { preflight, publish, restore } from "./snapshot.mjs";
@@ -12,14 +13,19 @@ try {
   } else if (command === "publish") {
     console.log(`Snapshot published: ${await publish(process.env)}`);
   } else if (command === "release") {
+    await withMediaJob(process.env, "bind", (db) =>
+      bindMediaTarget(db, process.env),
+    );
     if (process.env.SNAPSHOT_RESTORE_ENABLED === "true") {
       await restore(process.env, process.env.SNAPSHOT_ID);
       console.log(`Snapshot restored: ${process.env.SNAPSHOT_ID}`);
     }
-    execFileSync(
-      "pnpm",
-      ["--filter", "@lapuertahostels/cms", "payload", "migrate"],
-      { stdio: "inherit" },
+    await withMediaJob(process.env, "migration", () =>
+      execFileSync(
+        "pnpm",
+        ["--filter", "@lapuertahostels/cms", "payload", "migrate"],
+        { stdio: "inherit" },
+      ),
     );
   } else throw new Error("Expected publish, preflight, or release");
 } catch (error) {
