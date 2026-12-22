@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { MongoClient, ObjectId } from "mongodb";
 import {
   S3Client,
@@ -128,17 +129,27 @@ function createFixture() {
   };
 }
 async function seedMigrationHistory({ source, pendingMigration }) {
+  const { unrecognized } = JSON.parse(
+    await readFile(
+      new URL("./fixtures/v1.21.2-unrecognized-history.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const auditedNames = new Set(unrecognized.map(({ name }) => name));
   const shipped = (await availableMigrations()).filter(
     (name) => name !== pendingMigration,
   );
   await source.collection("payload-migrations").insertMany([
     ...shipped.map((name) => ({ name, batch: 1 })),
-    ...retiredMigrations.map((name) => ({
-      name,
-      batch: 2,
-      createdAt: new Date("2025-07-19T00:00:00.000Z"),
-      updatedAt: new Date("2025-07-19T00:00:00.000Z"),
-    })),
+    ...unrecognized,
+    ...retiredMigrations
+      .filter((name) => !auditedNames.has(name))
+      .map((name) => ({
+        name,
+        batch: 2,
+        createdAt: new Date("2025-07-19T00:00:00.000Z"),
+        updatedAt: new Date("2025-07-19T00:00:00.000Z"),
+      })),
     ...[shipped[0], retiredMigrations[0]].map((name) => ({
       name,
       batch: 3,

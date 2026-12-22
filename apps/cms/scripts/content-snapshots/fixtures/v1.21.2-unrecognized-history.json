@@ -1,0 +1,190 @@
+{
+  "sourceVersion": "v1.21.2-701a88c",
+  "auditedAt": "2026-12-20",
+  "unrecognized": [
+    {
+      "name": "20240517_172451_inline_carousel_items",
+      "batch": 1
+    },
+    {
+      "name": "20240518_113511_localize_home_slides_image_alt",
+      "batch": 2
+    },
+    {
+      "name": "20240518_162012_add_imagekit_base_url",
+      "batch": 3
+    },
+    {
+      "name": "20240518_202040_add_brands",
+      "batch": 4
+    },
+    {
+      "name": "20240519_100926_add_socials",
+      "batch": 5
+    },
+    {
+      "name": "20240519_103929_add_link_groups",
+      "batch": 5
+    },
+    {
+      "name": "20240519_175440_add_newsletter_group",
+      "batch": 6
+    },
+    {
+      "name": "20240519_191245_simplify_accommodation_cards_model",
+      "batch": 6
+    },
+    {
+      "name": "20240520_101732_move_about_us_to_story_block",
+      "batch": 7
+    },
+    {
+      "name": "20240520_123809_move_santa_marta_to_block",
+      "batch": 7
+    },
+    {
+      "name": "20240520_130249_move_accommodations_to_block",
+      "batch": 7
+    },
+    {
+      "name": "20240520_132709_move_intro_to_block",
+      "batch": 7
+    },
+    {
+      "name": "20240520_141051_move_features_to_block",
+      "batch": 7
+    },
+    {
+      "name": "20240528_121736_introduce_home_hero_block",
+      "batch": 8
+    },
+    {
+      "name": "20240528_134301_introduce_azul_hero_block",
+      "batch": 8
+    },
+    {
+      "name": "20240528_203900_refactor_slides_structure",
+      "batch": 9
+    },
+    {
+      "name": "20240529_180656_refactor_conditionals",
+      "batch": 10
+    },
+    {
+      "name": "20240529_195151_move_image_in_accommodation_selector",
+      "batch": 10
+    },
+    {
+      "name": "20240529_202017_refactor_image_with_floating_text",
+      "batch": 10
+    },
+    {
+      "name": "20240530_181233_migrate_to_pages_collection",
+      "batch": 11
+    },
+    {
+      "name": "20240530_193039_refactor_banner",
+      "batch": 11
+    },
+    {
+      "name": "20240601_114127_dynamic_pages",
+      "batch": 12
+    },
+    {
+      "name": "20240602_070222_refactor_features",
+      "batch": 13
+    },
+    {
+      "name": "20240602_163622_refactor_story",
+      "batch": 14
+    },
+    {
+      "name": "20240623_135249_movo_logo_url",
+      "batch": 15
+    },
+    {
+      "name": "20240623_135721_move_preview_image_url",
+      "batch": 15
+    },
+    {
+      "name": "20241012_155826_make_story_image_optional",
+      "batch": 16
+    },
+    {
+      "name": "20241014_175128_persist_image_aspect_ratio",
+      "batch": 17
+    },
+    {
+      "name": "20241019_201305_migrate_to_link_field",
+      "batch": 18
+    },
+    {
+      "name": "20241027_072210_migrate_brand_logo_to_new_image_field",
+      "batch": 19
+    },
+    {
+      "name": "20241027_111124_migrate_hero_video_block_to_media",
+      "batch": 19
+    },
+    {
+      "name": "20241027_113815_migrate_room_list_block_to_media",
+      "batch": 19
+    },
+    {
+      "name": "20241027_165649_migrate_hero_heading_to_media",
+      "batch": 20
+    },
+    {
+      "name": "20241027_180619_migrate_wide_image_to_media",
+      "batch": 20
+    },
+    {
+      "name": "20241027_183911_migrate_image_with_floating_text_to_media",
+      "batch": 20
+    },
+    {
+      "name": "20241027_194945_migrate_slides_block_to_media",
+      "batch": 20
+    },
+    {
+      "name": "20241028_113438_migrate_features_to_media",
+      "batch": 21
+    },
+    {
+      "name": "20241028_115237_migrate_accommodation_selector_to_media",
+      "batch": 21
+    },
+    {
+      "name": "20241028_121133_migrate_story_to_media",
+      "batch": 21
+    },
+    {
+      "name": "20241028_132112_reset_user_preferences",
+      "batch": 21
+    },
+    {
+      "name": "20241029_140705_migrate_to_new_cta",
+      "batch": 22
+    },
+    {
+      "name": "20241029_200732_rename_number_of_columns_field",
+      "batch": 23
+    },
+    {
+      "name": "20241102_162355_introduce_banner_collection",
+      "batch": 24
+    },
+    {
+      "name": "20241102_212021_mover_footer_links_to_brand",
+      "batch": 25
+    },
+    {
+      "name": "20241103_221130_migrate_to_texts",
+      "batch": 26
+    },
+    {
+      "name": "20241105_184614_migrate_to_new_texts_and_links",
+      "batch": 27
+    }
+  ]
+}

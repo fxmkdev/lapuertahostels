@@ -160,9 +160,17 @@ Publishing rejects incompatible history before export/upload; preflight and
 restoration reject it before target media or database changes. Errors identify
 the incompatible names.
 
-The catalog records previously registered migrations whose implementations were
-retired from this repository. Its evidence comes from these historical changes:
+The catalog records previously registered or filename-discovered migrations
+whose implementations were retired from this repository. The
+[production migration-history audit](snapshot-migration-audit.md) documents all
+46 Payload 2 names still missing from the catalog in production v1.21.2,
+including implementation and introduction evidence for each name. Its evidence
+comes from these historical changes:
 
+- [434cc26d2](https://github.com/fxmkdev/lapuertahostels/commit/434cc26d2d8983f52804c5a8a3ea3539bd68a243)
+  retired 29 filename-discovered Payload 2 migrations during the Media cleanup.
+- [35978799f](https://github.com/fxmkdev/lapuertahostels/commit/35978799fbc44385020c7c5edb9c958bbb6521b7)
+  retired 17 filename-discovered migrations during the Payload 3 upgrade.
 - [2667a19e2](https://github.com/fxmkdev/lapuertahostels/commit/2667a19e23e87ecb7fc295d57499c759dbef4eec)
   retired four Payload 3, page and media-text migrations.
 - [c156524a6](https://github.com/fxmkdev/lapuertahostels/commit/c156524a6a58cc44fd50ec6e6c7697d2e24d577a)
