@@ -619,6 +619,8 @@ jobs:
           SESSION_SECRET: $(openssl rand -hex 12)
           CMS_IMAGE: ${{ needs.cms-build-push.outputs.digest }}
           PAYLOAD_SECRET: $(openssl rand -hex 12)
+          MEDIA_OBJECT_ACLS_ENABLED:
+            ${{ vars.E2E_TESTS_MEDIA_OBJECT_ACLS_ENABLED }}
           MEDIA_STORAGE_BUCKET: ${{ vars.E2E_TESTS_MEDIA_STORAGE_BUCKET }}
           MEDIA_STORAGE_ENDPOINT: ${{ vars.E2E_TESTS_MEDIA_STORAGE_ENDPOINT }}
           MEDIA_STORAGE_REGION: ${{ vars.E2E_TESTS_MEDIA_STORAGE_REGION }}

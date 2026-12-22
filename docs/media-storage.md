@@ -23,8 +23,11 @@ public bucket domain. Point the production `media` CNAME to
 bucket. The authenticated S3 endpoint is not a public delivery URL.
 
 CI uses `E2E_TESTS_MEDIA_STORAGE_*` and `E2E_TESTS_MEDIA_PUBLIC_BASE_URL`
-repository variables/secrets. Preview provisioning uses
-`PREVIEW_MEDIA_STORAGE_ACCESS_KEY_ID` and
+repository variables/secrets. Set the repository variable
+`E2E_TESTS_MEDIA_OBJECT_ACLS_ENABLED=true` when the E2E bucket supports object
+ACLs. The build passes it to the E2E CMS as `MEDIA_OBJECT_ACLS_ENABLED`, which
+defaults to `false` in local Compose runs. Scheduled cleanup excludes E2E.
+Preview provisioning uses `PREVIEW_MEDIA_STORAGE_ACCESS_KEY_ID` and
 `PREVIEW_MEDIA_STORAGE_SECRET_ACCESS_KEY` secrets plus the preview CMS
 configuration. Storybook uses `STORYBOOK_MEDIA_PUBLIC_BASE_URL`; fixture
 documents without manifests use original files.
@@ -140,6 +143,11 @@ never authorizes deletion. Missing, future or invalid dates and public objects
 restart retirement. Regeneration republishes the key and clears the clock before
 saving its manifest. Cleanup also repairs stale permissions and tags on
 referenced derivatives. Unrelated tags survive retirement and reactivation.
+
+ACL verification requires the object's owner to have full control. The Tigris
+organization admin group may also have full control. Only the `AllUsers` group
+with `READ` establishes public access. Incomplete or unexpected permissions stop
+cleanup before it can retire or delete that object.
 
 Cleanup examines all database media records, including hidden manifests, legacy
 thumbnails and prefixed originals. Any one reference protects a shared key. Only
