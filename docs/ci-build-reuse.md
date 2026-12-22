@@ -17,6 +17,12 @@ both apps. Changes inside an app's directory are conservatively considered app
 changes, including its documentation. Root `README.md` and `docs/` changes do
 not affect either app.
 
+The Prepare build job uses one full-history checkout to calculate the version,
+detect changes, and check the current PR revision. Build and manual Deploy share
+the local version action, including the root-only frozen install. Manual Deploy
+keeps its existing Version workflow and does not run Build's change detection or
+admission checks.
+
 ## Generated CMS types
 
 Both generated Payload type files are committed. Frontend fingerprints include
@@ -25,11 +31,12 @@ CMS implementation changes with identical shared types do not invalidate
 frontend. Schema changes that change the committed shared types invalidate
 frontend and E2E.
 
-The existing `Build / CMS: Verify Generated Types` job runs whenever CMS/type
-inputs change or validation is forced. It regenerates both files and fails if
-they differ from the committed versions. Missing baselines conservatively
-require verification. No generated-type cache or artifact distribution is
-needed.
+`Build / CMS: Verify Generated Types` runs alongside image preparation whenever
+CMS/type inputs change, validation is forced, or the baseline is missing. It
+regenerates both files and fails if they differ from the committed versions.
+Both images use the committed files, so they can build and publish version
+aliases while verification runs. Failed verification blocks application E2E,
+snapshot tests, validated cache promotion, and automatic deployment.
 
 ## Images and versions
 
@@ -80,12 +87,12 @@ manual runs have unique request groups and are not superseded. Cancellation does
 not cover checks or deployments already underway. The existing preview lifecycle
 lock continues to protect provisioning, deployment, and cleanup.
 
-After prerequisites finish, an admission job checks the PR's current head with
-GitHub before image requests can enter those cancellation groups. This rejects
-known stale runs whose prerequisites finished after a newer revision's, and
-rejects closed PRs. API errors fail closed. Main pushes and manual releases are
-admitted without a PR lookup. The result gate also requires successful
-admission, so rejected requests cannot promote images or deploy.
+The last step of Prepare build checks the PR's current head with GitHub before
+image requests can enter those cancellation groups. This rejects known stale
+runs whose prerequisites finished after a newer revision's, and rejects closed
+PRs. API errors fail closed. Main pushes and manual releases are admitted
+without a PR lookup. The result gate also requires successful admission, so
+rejected requests cannot promote images or deploy.
 
 The caller's request group and callee's builder group must remain distinct:
 reusing a group would make the nested workflow contend with or cancel itself. A
@@ -106,21 +113,24 @@ termination after a five-second grace period so its app's queue can advance.
 
 ## Checks and deployments
 
-Lint, formatting, typechecks, unit tests, and frontend Chromatic run only for
-changed apps or required rebuilds. E2E runs for either affected app or changes
-to E2E inputs. E2E and automatic deployments both use the immutable digests
-selected by the image-preparation jobs, so concurrent tag updates cannot change
-the tested/deployed image pair. The reusable deployment workflow accepts
+Each app's image job decides whether its checks are required based on changes
+and rebuilds. Each required app installs dependencies once in its Checks job,
+then runs lint, formatting, unit tests, and typechecking in separate sequential
+steps. CMS generates its admin import map before typechecking. Chromatic runs
+separately alongside the frontend checks. E2E runs for either affected app or
+changes to E2E inputs. E2E and automatic deployments both use the immutable
+digests selected by the image-preparation jobs, so concurrent tag updates cannot
+change the tested/deployed image pair. The reusable deployment workflow accepts
 optional `frontend_image` and `cms_image` inputs; manual Deploy keeps its
 version-tag fallback and existing interface.
 
 Application E2E, mobile Storybook/layout checks, and content-snapshot
 integration run in independent jobs. Mobile checks wait only for CI helper tests
-and change detection; they do not need images, registry access, or CMS
-credentials. Snapshot integration needs the immutable CMS image and its
-prerequisites, but never waits for the frontend image. Application E2E retains
-both immutable images and its existing affected-input/rebuild policy. Browser
-reports are uploaded separately as `playwright-report-application` and
+and Prepare build. They do not need images, registry access, or CMS credentials.
+Snapshot integration needs the immutable CMS image and its prerequisites, but
+never waits for the frontend image. Application E2E retains both immutable
+images and its existing affected-input/rebuild policy. Browser reports are
+uploaded separately as `playwright-report-application` and
 `playwright-report-mobile`.
 
 Mobile and snapshot checks run on every eligible Build, including docs-only
@@ -133,19 +143,17 @@ gate still requires both image jobs, current admission, and every affected app
 check before validated-image promotion or deployment.
 
 Docs-only changes with warm image caches publish per-version image aliases but
-skip app checks, application E2E, previews, staging deployment, and preview
-cleanup. Those aliases keep the existing manual Deploy interface usable from the
-docs-only revision. Cold or evicted image caches require app builds/validation.
+skip app checks, application E2E, previews, and staging deployment. Those
+aliases keep the existing manual Deploy interface usable from the docs-only
+revision. Cold or evicted image caches require app builds/validation.
 
 Image-preparation job IDs and outputs remain stable; their check names now
 include the reusable workflow's `Prepare image` job. `Build / Result` retains
 its existing name, always runs, and rejects failed/cancelled dependencies and
-unexpectedly skipped required checks. Configure it as a required
-branch-protection check so failures in prerequisite jobs cannot be hidden by
-downstream skips. Staging and preview deployments depend on this gate; Build
-runs preview cleanup after a successful preview deployment. The E2E prerequisite
-guard also explicitly fails when prerequisite jobs fail or unexpectedly skip,
-while permitting intentional CMS-verification skips.
+unexpectedly skipped required checks. Branch protection, staging deployment, and
+preview deployment all require this gate to pass. The E2E prerequisite guard
+also explicitly fails when prerequisite jobs fail or unexpectedly skip, while
+permitting intentional CMS-verification skips.
 
 The image-preparation job summaries record changes, build/reuse decisions,
 required checks, tags, and resolved digests. To invalidate reuse after changing
@@ -191,10 +199,10 @@ for its supported command surface.
 ## Preview cleanup
 
 The Clean Preview workflow runs when a PR closes (including a merge), daily at
-02:00 UTC, and on manual dispatch. Build also calls the same reusable cleanup
-workflow after a successful preview deployment. Cleanup and preview deployment
-share the `fly-preview-lifecycle` concurrency group, so cleanup holds the lock
-before listing apps through the final deletion.
+02:00 UTC, and on manual dispatch. Preview deployment finishes without waiting
+for a cleanup scan. Cleanup and preview deployment share the
+`fly-preview-lifecycle` concurrency group, so cleanup holds the lock before
+listing apps through the final deletion.
 
 Cleanup only considers app names beginning with the configured frontend or CMS
 preview prefix followed by `-`. It deletes apps whose last release was more than
@@ -227,9 +235,8 @@ deletion reasons logged. Shared databases and media are not deleted.
 The close trigger uses `pull_request_target` restricted to `closed`. Every
 cleanup caller pins the reusable workflow to this repository's `main`, and the
 workflow explicitly checks out `main` with persisted credentials disabled. This
-keeps the workflow and its helper in sync before merge; PR builds use the
-currently deployed cleanup until the new helper lands. Cleanup never checks out
-the PR's branch. Cleanup and its callers grant only `contents: read`,
+keeps the workflow and its helper in sync. Cleanup never checks out the PR's
+branch. Cleanup and its callers grant only `contents: read`,
 `pull-requests: read`, and `deployments: read`. Authentication uses the existing
 `GITHUB_TOKEN` and `FLY_API_TOKEN`; no new secrets are needed.
 
@@ -237,9 +244,9 @@ the PR's branch. Cleanup and its callers grant only `contents: read`,
 
 ```bash
 node --test scripts/ci/*.test.mjs
-pnpm exec prettier --check scripts/ci .github/workflows/{build,prepare-image,clean-preview,clean-preview-reusable}.yml docs/ci-build-reuse.md
+pnpm exec prettier --check scripts/ci .github/actions/version .github/workflows/{build,version,deploy,prepare-image,clean-preview,clean-preview-reusable}.yml docs/ci-build-reuse.md
 # Install actionlint separately, then:
-actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/{build,prepare-image,clean-preview,clean-preview-reusable}.yml
+actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/{build,version,deploy,prepare-image,clean-preview,clean-preview-reusable}.yml
 ```
 
 Actionlint 1.7.12 does not yet recognize GitHub's `queue` property. The narrow
