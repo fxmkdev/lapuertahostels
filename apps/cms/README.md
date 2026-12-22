@@ -1,5 +1,35 @@
 # CMS
 
+## Translation status
+
+The translation status panel appears above the editing fields on Pages, Brands,
+Banners, Media, Footer, UI Labels, and Settings. It lists every configured
+language, including languages that have not been published on the website.
+Choose a language to see its missing fields, then select a breadcrumb to open
+the field. Tabs and collapsed blocks open automatically. Changing language keeps
+the usual confirmation when there are unsaved changes.
+
+Counts update while editing the current language. Other languages use saved
+content, including the saved block order; save structural changes before
+checking their translations. A new document shows **Save to check** for its
+other languages. Saving or completing an automatic translation refreshes the
+summary.
+
+Required, visible translated fields count as missing when empty. Optional fields
+count only when the same field contains text in another configured language.
+Whitespace and empty rich-text paragraphs are empty. Hidden fields and disabled
+conditional sections are excluded. Fallback-language values never fill gaps for
+this check. Referenced media, banners, and other documents have their own status
+panels. Completeness measures whether text is present; it does not assess
+translation quality or prevent saving.
+
+![Language summary and missing-field breadcrumb](docs/images/translation-status-summary.png)
+
+Selecting a breadcrumb opens the appropriate tab and block and focuses the
+field:
+
+![Navigation to a missing field inside a content block](docs/images/translation-status-navigation.png)
+
 ## Type checking
 
 Generate the admin import map, then run
