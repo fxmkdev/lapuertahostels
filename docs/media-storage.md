@@ -177,12 +177,12 @@ follow separate retention policies.
    `production-media-cleanup` GitHub environments restricted to the `main`
    branch. Keep the tag-only production CMS deployment policy intact. Each needs
    `MEDIA_CLEANUP_DATABASE` (exact MongoDB name) and a `MEDIA_CLEANUP_FLY_TOKEN`
-   deploy secret scoped to its app. Use `lapuertahostels-cms-staging`,
-   `lapuertahostels-media-maintenance` and `lapuertahostels-cms`, respectively.
-   Preview also needs a read-only organization token in
-   `MEDIA_CLEANUP_FLY_READER` to discover shared writers and staging's digest.
-   Rotate the one-year tokens before expiry. No production database URI or
-   storage key goes through the runner.
+   secret configured for
+   [shared registry access](#shared-registry-access-and-renewal). Preview also
+   needs a read-only organization token in `MEDIA_CLEANUP_FLY_READER` to
+   discover shared writers and staging's digest. Rotate the one-year tokens
+   before expiry. No production database URI or storage key goes through the
+   runner.
 3. In Tigris enable object ACLs on the media buckets only, starting with
    staging. Verify the scoped media credentials allow list, tag and ACL reads
    and changes, and object deletion. Check a dedicated public, ACL-enabled
@@ -215,6 +215,51 @@ deletions together exceed 20% of recognized derivatives. Set
 Review an anomalous dry run, verify the database and bucket pairing and confirm
 the affected records before using the manual `override_limit` switch. That
 switch cannot bypass reference, ACL or retention checks.
+
+### Shared registry access and renewal
+
+All cleanup workers use an immutable CMS image from
+`registry.fly.io/lapuertahostels-cms-staging`. The staging app's deploy token
+already covers its image. For each other target, store a **separate** pair of
+Fly grants in the environment's `MEDIA_CLEANUP_FLY_TOKEN` secret.
+
+| Environment                | Deploy access                       | Additional read-only access   |
+| -------------------------- | ----------------------------------- | ----------------------------- |
+| `production-media-cleanup` | `lapuertahostels-cms`               | `lapuertahostels-cms-staging` |
+| `preview-media-cleanup`    | `lapuertahostels-media-maintenance` | `lapuertahostels-cms-staging` |
+
+The read grant covers the staging CMS app, including image pulls. It cannot
+change staging. Preview's separate `MEDIA_CLEANUP_FLY_READER` discovers apps and
+the image digest. The worker credential itself must be able to pull the image or
+Fly rejects the launch before inventory starts.
+
+Renew before either grant expires. Work in a private shell with tracing off.
+Keep token values out of command arguments, files, logs and reports.
+
+1. Start with temporary grants. Use `flyctl tokens create deploy` separately for
+   each app in the row, with `--app`, unique dated names and `--expiry 15m`.
+   Capture stdout in memory. Pass the staging token to `flyctl tokens attenuate`
+   through `FLY_API_TOKEN`, supplying `[{"type":"Action","body":"r"}]` on stdin.
+   Verify the resulting read restriction locally with `flyctl tokens debug`.
+   Discard the unrestricted staging value immediately.
+2. Combine the worker token and restricted staging token in that order, using
+   one `FlyV1` prefix followed by a space and a comma between the two payloads.
+   Preserve every segment in each payload. Launch a service-free Machine on the
+   target app with the deployed CMS digest, no restart and
+   `node -e 'process.exit(0)'`. Verify exit zero, remove only that Machine and
+   revoke the test grants even on failure.
+3. After a successful test, repeat the pairing with `--expiry 8760h`. Verify the
+   replacement pair can read the target and staging CMS, and cannot access the
+   other worker app. Pipe it into
+   `gh secret set MEDIA_CLEANUP_FLY_TOKEN --env <environment>` in this
+   repository. Run **Media Cleanup** on `main` in `dry-run` mode and check the
+   summary. If preview has legacy writers, empty apps or snapshot recovery
+   markers, defer its scan until all checks pass. The isolated launch test can
+   still verify image access.
+4. Revoke superseded token IDs with `flyctl tokens revoke` after verifying the
+   replacement. Use `flyctl tokens list --app <app> --json` to match the exact
+   names and expiry dates. Revoking the staging parent also invalidates its
+   restricted copy. Leave other environments' grants intact.
 
 ### Coordination, reporting and recovery
 
