@@ -1,0 +1,58 @@
+name: Generate version
+description:
+  Calculate the release and image versions from a full-history checkout
+inputs:
+  release:
+    description: Request a new release
+    default: "false"
+outputs:
+  version:
+    value: ${{ steps.calculate.outputs.version }}
+    description: "Version"
+  version_with_sha:
+    value: ${{ steps.calculate.outputs.version_with_sha }}
+    description: "Version with SHA"
+  is_release:
+    value: ${{ steps.calculate.outputs.is_release }}
+    description: "Is this a release?"
+  is_new_release:
+    value: ${{ steps.calculate.outputs.is_new_release }}
+    description: "Is this a new release?"
+  release_version:
+    value: ${{ steps.calculate.outputs.release_version }}
+    description: "Release version (without prerelease tag if any)"
+  prerelease_tag:
+    value: ${{ steps.calculate.outputs.prerelease_tag }}
+    description: "Prerelease tag"
+  sha:
+    value: ${{ steps.calculate.outputs.sha }}
+    description: "Commit SHA"
+runs:
+  using: composite
+  steps:
+    - name: Setup
+      uses: ./.github/actions/setup
+      with:
+        installation-scope: root
+    - name: Install dependencies
+      shell: bash
+      run: pnpm --workspace-root install --frozen-lockfile
+    - name: Calculate version
+      id: calculate
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+      run: |
+        args=()
+        if [[ "$RELEASE" == "true" ]]; then
+          args+=(--release)
+        fi
+        pnpm releaser get-version "${args[@]}" | jq -r '
+          "version=\(.version)",
+          "version_with_sha=\(.versionWithSha)",
+          "is_release=\(.isRelease)",
+          "is_new_release=\(.isNewRelease)",
+          "release_version=\(.releaseVersion)",
+          "prerelease_tag=\(.prereleaseTag // "")",
+          "sha=\(.sha)"
+        ' >> "$GITHUB_OUTPUT"

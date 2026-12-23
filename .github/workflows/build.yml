@@ -25,27 +25,18 @@ env:
   CMS_INTERNAL_PORT: 3001
 
 jobs:
-  version:
-    name: "Generate version"
-    uses: ./.github/workflows/version.yml
-    with:
-      release: ${{ github.event.inputs.release }}
-
-  ci-tests:
-    name: "Build / CI: Tests"
+  prepare:
+    name: Prepare build
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: node --test scripts/ci/*.test.mjs
-
-  detect-changes:
-    name: "Detect affected apps"
-    runs-on: ubuntu-latest
-    needs: version
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_with_sha: ${{ steps.version.outputs.version_with_sha }}
+      is_new_release: ${{ steps.version.outputs.is_new_release }}
+      sha: ${{ steps.version.outputs.sha }}
+      current: ${{ steps.admit.outputs.current }}
       frontend_key: ${{ steps.detect.outputs.frontend_key }}
       cms_key: ${{ steps.detect.outputs.cms_key }}
       frontend_changed: ${{ steps.detect.outputs.frontend_changed }}
@@ -57,21 +48,38 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - name: Get version
+        id: version
+        uses: ./.github/actions/version
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          release: ${{ github.event.inputs.release }}
       - name: Compare dependency inputs
         id: detect
         run: node scripts/ci/inputs.mjs detect
         env:
           FORCE_REBUILD: ${{ inputs.force_rebuild }}
-          NEW_RELEASE: ${{ needs.version.outputs.is_new_release }}
+          NEW_RELEASE: ${{ steps.version.outputs.is_new_release }}
+      - name: Check current PR revision before acquiring cancellation groups
+        id: admit
+        run: node scripts/ci/admit-images.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  ci-tests:
+    name: "Build / CI: Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --test scripts/ci/*.test.mjs
 
   verify-cms-types:
     name: "Build / CMS: Verify Generated Types"
     runs-on: ubuntu-latest
-    needs: detect-changes
-    if: needs.detect-changes.outputs.types_changed == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.types_changed == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -84,35 +92,10 @@ jobs:
       - name: Verify committed CMS types
         run: pnpm --filter @lapuertahostels/payload-types check-payload-types
 
-  admit-images:
-    name: "Admit image requests"
+  frontend-checks:
+    name: "Build / Frontend: Checks"
     runs-on: ubuntu-latest
-    needs: [detect-changes, verify-cms-types, version]
-    if: >-
-      !cancelled() && needs.detect-changes.result == 'success' &&
-      needs.version.result == 'success' && (needs.verify-cms-types.result ==
-      'success' || (needs.detect-changes.outputs.types_changed == 'false' &&
-      needs.verify-cms-types.result == 'skipped'))
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      current: ${{ steps.admit.outputs.current }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Check current PR revision before acquiring cancellation groups
-        id: admit
-        run: node scripts/ci/admit-images.mjs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-
-  frontend-lint:
-    name: "Build / Frontend: Lint"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-build-push]
+    needs: frontend-build-push
     if: >-
       !cancelled() && needs.frontend-build-push.result == 'success' &&
       needs.frontend-build-push.outputs.checks == 'true'
@@ -125,75 +108,19 @@ jobs:
           installation-scope: frontend
       - name: Install dependencies
         run: pnpm --filter frontend install --frozen-lockfile
-      - name: Run lint in frontend
+      - name: Run lint
         run: pnpm --filter frontend lint --max-warnings=0
-
-  frontend-check-format:
-    name: "Build / Frontend: Check Format"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-build-push]
-    if: >-
-      !cancelled() && needs.frontend-build-push.result == 'success' &&
-      needs.frontend-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: frontend
-      - name: Install dependencies
-        run: pnpm --filter frontend install --frozen-lockfile
-      - name: Check format in frontend
+      - name: Check format
         run: pnpm --filter frontend check-format
-
-  frontend-typecheck:
-    name: "Build / Frontend: Typecheck"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-build-push]
-    if: >-
-      !cancelled() && needs.frontend-build-push.result == 'success' &&
-      needs.frontend-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: frontend
-      - name: Install dependencies
-        run: pnpm --filter frontend install --frozen-lockfile
-      - name: Run typecheck in frontend
-        run: pnpm --filter frontend typecheck
-
-  frontend-unit-tests:
-    name: "Build / Frontend: Unit Tests"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-build-push]
-    if: >-
-      !cancelled() && needs.frontend-build-push.result == 'success' &&
-      needs.frontend-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: frontend
-      - name: Install dependencies
-        run: pnpm --filter frontend install --frozen-lockfile
-      - name: Run unit tests in frontend
+      - name: Run unit tests
         run: pnpm --filter frontend test
+      - name: Run typecheck
+        run: pnpm --filter frontend typecheck
 
   frontend-build-push:
     name: "Build / Frontend: Build and Push"
-    needs: [detect-changes, verify-cms-types, version, admit-images]
-    if: >-
-      !cancelled() && needs.detect-changes.result == 'success' &&
-      needs.version.result == 'success' && (needs.verify-cms-types.result ==
-      'success' || (needs.detect-changes.outputs.types_changed == 'false' &&
-      needs.verify-cms-types.result == 'skipped')) && needs.admit-images.result
-      == 'success' && needs.admit-images.outputs.current == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.current == 'true'
     # Replace only this PR's image work; deployments are outside this group.
     concurrency:
       group:
@@ -204,18 +131,18 @@ jobs:
     with:
       app: frontend
       image_app: ${{ vars.FLY_STAGING_FRONTEND_APP }}
-      image_key: ${{ needs.detect-changes.outputs.frontend_key }}
-      image_tag: v${{ needs.version.outputs.version_with_sha }}
-      app_version: ${{ needs.version.outputs.version }}
-      changed: ${{ needs.detect-changes.outputs.frontend_changed == 'true' }}
-      force_rebuild: ${{ needs.detect-changes.outputs.force == 'true' }}
+      image_key: ${{ needs.prepare.outputs.frontend_key }}
+      image_tag: v${{ needs.prepare.outputs.version_with_sha }}
+      app_version: ${{ needs.prepare.outputs.version }}
+      changed: ${{ needs.prepare.outputs.frontend_changed == 'true' }}
+      force_rebuild: ${{ needs.prepare.outputs.force == 'true' }}
     secrets:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
   frontend-publish-chromatic:
     name: "Build / Frontend: Publish to Chromatic"
     runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-build-push]
+    needs: frontend-build-push
     if: >-
       !cancelled() && needs.frontend-build-push.result == 'success' &&
       needs.frontend-build-push.outputs.checks == 'true'
@@ -244,10 +171,10 @@ jobs:
           STORYBOOK_GOOGLE_MAPS_API_KEY:
             ${{ secrets.PREVIEW_GOOGLE_MAPS_API_KEY }}
 
-  cms-lint:
-    name: "Build / CMS: Lint"
+  cms-checks:
+    name: "Build / CMS: Checks"
     runs-on: ubuntu-latest
-    needs: [detect-changes, cms-build-push]
+    needs: cms-build-push
     if: >-
       !cancelled() && needs.cms-build-push.result == 'success' &&
       needs.cms-build-push.outputs.checks == 'true'
@@ -262,75 +189,19 @@ jobs:
         run: pnpm --filter cms install --frozen-lockfile
       - name: Run lint
         run: pnpm --filter cms lint --max-warnings=0
-
-  cms-check-format:
-    name: "Build / CMS: Check Format"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, cms-build-push]
-    if: >-
-      !cancelled() && needs.cms-build-push.result == 'success' &&
-      needs.cms-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: cms
-      - name: Install dependencies
-        run: pnpm --filter cms install --frozen-lockfile
-      - name: Check format in frontend
+      - name: Check format
         run: pnpm --filter cms check-format
-
-  cms-typecheck:
-    name: "Build / CMS: Typecheck"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, cms-build-push]
-    if: >-
-      !cancelled() && needs.cms-build-push.result == 'success' &&
-      needs.cms-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: cms
-      - name: Install dependencies
-        run: pnpm --filter cms install --frozen-lockfile
+      - name: Run unit tests
+        run: pnpm --filter cms test
       - name: Generate admin import map
         run: pnpm --filter cms generate:importmap
       - name: Run native typecheck in CMS
         run: pnpm --filter cms typecheck
 
-  cms-unit-tests:
-    name: "Build / CMS: Unit Tests"
-    runs-on: ubuntu-latest
-    needs: [detect-changes, cms-build-push]
-    if: >-
-      !cancelled() && needs.cms-build-push.result == 'success' &&
-      needs.cms-build-push.outputs.checks == 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: cms
-      - name: Install dependencies
-        run: pnpm --filter cms install --frozen-lockfile
-      - name: Run unit tests in CMS
-        run: pnpm --filter cms test
-
   cms-build-push:
     name: "Build / CMS: Build and Push"
-    needs: [detect-changes, verify-cms-types, version, admit-images]
-    if: >-
-      !cancelled() && needs.detect-changes.result == 'success' &&
-      needs.version.result == 'success' && (needs.verify-cms-types.result ==
-      'success' || (needs.detect-changes.outputs.types_changed == 'false' &&
-      needs.verify-cms-types.result == 'skipped')) && needs.admit-images.result
-      == 'success' && needs.admit-images.outputs.current == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.current == 'true'
     # Replace only this PR's image work; deployments are outside this group.
     concurrency:
       group:
@@ -341,11 +212,11 @@ jobs:
     with:
       app: cms
       image_app: ${{ vars.FLY_STAGING_CMS_APP }}
-      image_key: ${{ needs.detect-changes.outputs.cms_key }}
-      image_tag: v${{ needs.version.outputs.version_with_sha }}
-      app_version: ${{ needs.version.outputs.version }}
-      changed: ${{ needs.detect-changes.outputs.cms_changed == 'true' }}
-      force_rebuild: ${{ needs.detect-changes.outputs.force == 'true' }}
+      image_key: ${{ needs.prepare.outputs.cms_key }}
+      image_tag: v${{ needs.prepare.outputs.version_with_sha }}
+      app_version: ${{ needs.prepare.outputs.version }}
+      changed: ${{ needs.prepare.outputs.cms_changed == 'true' }}
+      force_rebuild: ${{ needs.prepare.outputs.force == 'true' }}
     secrets:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
@@ -353,7 +224,7 @@ jobs:
     name: Build / Mobile Layout Checks
     timeout-minutes: 60
     runs-on: ubuntu-latest
-    needs: [ci-tests, detect-changes]
+    needs: [ci-tests, prepare]
     if: ${{ !cancelled() }}
     steps:
       - name: Checkout
@@ -401,15 +272,7 @@ jobs:
     name: Build / Snapshot Integration Tests
     timeout-minutes: 60
     runs-on: ubuntu-latest
-    needs:
-      [
-        ci-tests,
-        detect-changes,
-        verify-cms-types,
-        admit-images,
-        version,
-        cms-build-push,
-      ]
+    needs: [ci-tests, prepare, verify-cms-types, cms-build-push]
     if: ${{ !cancelled() }}
     steps:
       - name: Checkout
@@ -527,21 +390,13 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-latest
     needs:
-      [
-        ci-tests,
-        detect-changes,
-        verify-cms-types,
-        admit-images,
-        version,
-        frontend-build-push,
-        cms-build-push,
-      ]
+      [ci-tests, prepare, verify-cms-types, frontend-build-push, cms-build-push]
     # Keep the existing required E2E check red for failed prerequisites.
     if: >-
       !cancelled() && (contains(needs.*.result, 'failure') ||
       needs.ci-tests.result != 'success' || needs.frontend-build-push.result !=
       'success' || needs.cms-build-push.result != 'success' ||
-      needs.detect-changes.outputs.e2e_changed == 'true' ||
+      needs.prepare.outputs.e2e_changed == 'true' ||
       needs.frontend-build-push.outputs.checks == 'true' ||
       needs.cms-build-push.outputs.checks == 'true')
     env:
@@ -671,22 +526,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     needs:
-      - version
       - ci-tests
-      - detect-changes
+      - prepare
       - verify-cms-types
-      - admit-images
       - frontend-build-push
       - cms-build-push
-      - frontend-lint
-      - frontend-check-format
-      - frontend-typecheck
-      - frontend-unit-tests
+      - frontend-checks
       - frontend-publish-chromatic
-      - cms-lint
-      - cms-check-format
-      - cms-typecheck
-      - cms-unit-tests
+      - cms-checks
       - e2e-tests
       - mobile-checks
       - snapshot-integration
@@ -705,7 +552,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           DEPLOY: >-
-            ${{ needs.detect-changes.outputs.e2e_changed == 'true' ||
+            ${{ needs.prepare.outputs.e2e_changed == 'true' ||
             needs.frontend-build-push.outputs.checks == 'true' ||
             needs.cms-build-push.outputs.checks == 'true' }}
 
@@ -740,13 +587,13 @@ jobs:
       always() && !cancelled() && github.event_name != 'pull_request' &&
       needs.ci-result.result == 'success' && needs.ci-result.outputs.deploy ==
       'true'
-    needs: [version, ci-result, frontend-build-push, cms-build-push]
+    needs: [prepare, ci-result, frontend-build-push, cms-build-push]
     uses: ./.github/workflows/deploy-version.yml
     with:
-      version_with_sha: ${{ needs.version.outputs.version_with_sha }}
+      version_with_sha: ${{ needs.prepare.outputs.version_with_sha }}
       frontend_image: ${{ needs.frontend-build-push.outputs.digest }}
       cms_image: ${{ needs.cms-build-push.outputs.digest }}
-      sha: ${{ needs.version.outputs.sha }}
+      sha: ${{ needs.prepare.outputs.sha }}
       environment: staging
     secrets: inherit
 
@@ -760,13 +607,13 @@ jobs:
       always() && !cancelled() && github.event_name == 'pull_request' &&
       needs.ci-result.result == 'success' && needs.ci-result.outputs.deploy ==
       'true'
-    needs: [version, ci-result, frontend-build-push, cms-build-push]
+    needs: [prepare, ci-result, frontend-build-push, cms-build-push]
     uses: ./.github/workflows/deploy-version.yml
     with:
-      version_with_sha: ${{ needs.version.outputs.version_with_sha }}
+      version_with_sha: ${{ needs.prepare.outputs.version_with_sha }}
       frontend_image: ${{ needs.frontend-build-push.outputs.digest }}
       cms_image: ${{ needs.cms-build-push.outputs.digest }}
-      sha: ${{ needs.version.outputs.sha }}
+      sha: ${{ needs.prepare.outputs.sha }}
       environment: preview
       high_availability: false
     secrets: inherit
@@ -776,8 +623,8 @@ jobs:
     runs-on: ubuntu-latest
     if: >
       github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.version.outputs.is_new_release == 'true'
-    needs: [deploy, version]
+      needs.prepare.outputs.is_new_release == 'true'
+    needs: [deploy, prepare]
     permissions:
       contents: write
     steps:
@@ -793,18 +640,6 @@ jobs:
         run: pnpm --workspace-root install --frozen-lockfile
       - name: Create release
         run: |
-          pnpm releaser publish ${{ needs.version.outputs.version }}
+          pnpm releaser publish ${{ needs.prepare.outputs.version }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  clean-preview:
-    name: Clean Preview Apps
-    if: ${{ !cancelled() && needs.deploy-preview.result == 'success' }}
-    permissions:
-      contents: read
-      pull-requests: read
-      deployments: read
-    # Keep the workflow and its checked-out helper on the same trusted revision.
-    uses: fxmkdev/lapuertahostels/.github/workflows/clean-preview-reusable.yml@main
-    secrets: inherit
-    needs: deploy-preview
