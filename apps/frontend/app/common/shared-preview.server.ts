@@ -1,4 +1,4 @@
-import type { Brand } from "@lapuertahostels/payload-types";
+import type { Banner, Brand } from "@lapuertahostels/payload-types";
 import { redirect } from "react-router";
 import { getBanner } from "~/cms-data.server";
 import { getHeaderLocale } from "~/i18next.server";
@@ -26,8 +26,14 @@ export async function loadSharedPreview(
   const href = getPreviewBrandHref(brand, locale, url.search);
   if (isAuthorized && href && url.pathname !== new URL(href, url).pathname)
     throw redirect(href);
-  const banner = preview!.startsWith("banners/")
-    ? await getBanner(request, preview!.slice(8), locale)
+  const bannerId = preview!.startsWith("banners/") ? preview!.slice(8) : null;
+  const banner = bannerId
+    ? await getBanner(request, bannerId, locale).catch((error: unknown) => {
+        if (!(error instanceof Response) || error.status !== 404) throw error;
+        // No draft content crosses the server loader. The authenticated CMS bridge
+        // bootstraps a never-published banner into this document-identity shell.
+        return { id: bannerId } as Banner;
+      })
     : null;
   return { brand, banner };
 }

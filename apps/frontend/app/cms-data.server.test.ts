@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import {
   getBrands,
   getCommon,
@@ -103,6 +111,7 @@ describe("CMS data cache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(spanishLookup).toHaveBeenCalledTimes(2);
     for (const data of [warm, cached]) {
+      assert("content" in data, "Expected public page loader data");
       expect(data.content).toEqual(oldPage);
       expect(data.languageSuggestion).toBeUndefined();
       expect(data.alternateUrls).toEqual([

@@ -12,7 +12,8 @@ export type OptInLivePreviewProps<TData> = {
   path: string;
   data: TData;
   depth: number;
-  children: (data: TData) => ReactNode;
+  children: (data: TData, hasLoaded?: boolean) => ReactNode;
+  bootstrap?: boolean;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,6 +22,7 @@ export function OptInLivePreview<TData extends Record<string, any>>({
   path,
   data,
   depth,
+  bootstrap,
 }: OptInLivePreviewProps<TData>) {
   const { preview } = useEnvironment();
   const { i18n } = useTranslation();
@@ -31,6 +33,7 @@ export function OptInLivePreview<TData extends Record<string, any>>({
       path={path}
       data={data}
       depth={depth}
+      bootstrap={bootstrap}
     >
       {children}
     </LivePreview>
@@ -43,7 +46,8 @@ type LivePreviewProps<TData> = {
   path: string;
   data: TData;
   depth: number;
-  children: (data: TData) => ReactNode;
+  children: (data: TData, hasLoaded?: boolean) => ReactNode;
+  bootstrap?: boolean;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,6 +55,7 @@ function LivePreview<T extends Record<string, any>>({
   path,
   data,
   depth,
+  bootstrap,
   children,
 }: LivePreviewProps<T>) {
   const { payloadCmsBaseUrl } = useEnvironment();
@@ -69,6 +74,9 @@ function LivePreview<T extends Record<string, any>>({
   );
 
   useEffect(() => guard.cancelPending, [guard]);
+  useEffect(() => {
+    if (bootstrap) void guard.refresh(new URL(payloadCmsBaseUrl).origin, depth);
+  }, [bootstrap, guard, payloadCmsBaseUrl, depth]);
 
   // Keep rendering our validated snapshot: the SDK's shared cache can still
   // receive responses from a previous document or locale after it unmounts.
@@ -91,14 +99,14 @@ function LivePreview<T extends Record<string, any>>({
   if (path === "globals/footer" || path === "globals/common") {
     return (
       <PreviewNoticeContext value={notice}>
-        {children(snapshot.data)}
+        {children(snapshot.data, snapshot.hasLoaded)}
       </PreviewNoticeContext>
     );
   }
   return (
     <>
       {notice}
-      {children(snapshot.data)}
+      {children(snapshot.data, snapshot.hasLoaded)}
     </>
   );
 }

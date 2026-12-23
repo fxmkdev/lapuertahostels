@@ -1,3 +1,4 @@
+import * as migration_20261128_000000_editorial_drafts from "./20261128_000000_editorial_drafts";
 import * as migration_20250502_171326_rename_layout_to_content from "./20250502_171326_rename_layout_to_content";
 import * as migration_20250502_174357_move_map_settings from "./20250502_174357_move_map_settings";
 import * as migration_20250502_175318_rename_maintenance_to_settings from "./20250502_175318_rename_maintenance_to_settings";
@@ -65,5 +66,10 @@ export const migrations = [
     up: migration_20261124_000000_media_display_dimensions.up,
     down: migration_20261124_000000_media_display_dimensions.down,
     name: "20261124_000000_media_display_dimensions",
+  },
+  {
+    up: migration_20261128_000000_editorial_drafts.up,
+    down: migration_20261128_000000_editorial_drafts.down,
+    name: "20261128_000000_editorial_drafts",
   },
 ];

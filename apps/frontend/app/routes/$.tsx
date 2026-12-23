@@ -1,5 +1,9 @@
-import type { MetaFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import type {
+  HeadersFunction,
+  MetaFunction,
+  LoaderFunctionArgs,
+} from "react-router";
+import { data, useLoaderData } from "react-router";
 import { OptInLivePreview } from "~/common/live-preview";
 import { Page } from "../layout/page";
 import { getPageTitle } from "~/common/meta";
@@ -21,9 +25,21 @@ import {
 } from "~/cms-data.server";
 import type { LocaleConfig } from "@lapuertahostels/payload-types";
 import { getLanguageSuggestion } from "~/language-suggestion.server";
+import {
+  EditorialPreview,
+  isEditorialPreview,
+} from "~/common/editorial-preview";
+
+export const headers: HeadersFunction = ({ parentHeaders, loaderHeaders }) => {
+  const headers = new Headers(parentHeaders);
+  loaderHeaders.forEach((value, key) => headers.set(key, value));
+  return headers;
+};
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
   if (!loaderData) throw new Error("No loader data");
+  if ("previewPath" in loaderData)
+    return [{ name: "robots", content: "noindex, nofollow" }];
 
   const rootLoaderData = matches.find((m) => m.id === "root")
     ?.loaderData as SerializeFromLoader<typeof rootLoader>;
@@ -101,7 +117,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
 };
 
 function getTwitterCardImageMeta(
-  data: SerializeFromLoader<typeof loader>,
+  data: Extract<SerializeFromLoader<typeof loader>, { content: unknown }>,
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
@@ -131,7 +147,7 @@ function getTwitterCardImageMeta(
 }
 
 function getOpenGraphImageMeta(
-  data: SerializeFromLoader<typeof loader>,
+  data: Extract<SerializeFromLoader<typeof loader>, { content: unknown }>,
   rootLoaderData: SerializeFromLoader<typeof rootLoader>,
 ): { name: string; content: string }[] {
   const image = data.content.seo?.image;
@@ -166,6 +182,18 @@ function getOpenGraphImageMeta(
 }
 
 export async function loader({ request, url }: LoaderFunctionArgs) {
+  const previewPath = new URL(request.url).searchParams.get("preview");
+  if (isEditorialPreview(previewPath)) {
+    return data(
+      { previewPath },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+          "X-Robots-Tag": "noindex, nofollow",
+        },
+      },
+    );
+  }
   const { pageUrl, locale } = await handleIncomingRequest(request, url);
 
   const requestUrl = getRequestUrl(request, url);
@@ -224,7 +252,10 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
 }
 
 export default function Route() {
-  const { dataPath, content } = useLoaderData<typeof loader>();
+  const data = useLoaderData<typeof loader>();
+  if ("previewPath" in data)
+    return <EditorialPreview path={data.previewPath} />;
+  const { dataPath, content } = data;
 
   return (
     <OptInLivePreview path={dataPath} data={content} depth={PAGE_DEPTH}>

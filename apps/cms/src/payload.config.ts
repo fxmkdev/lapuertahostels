@@ -17,6 +17,7 @@ import { AccommodationSelectorBlock } from "./blocks/accommodation-selector/conf
 import { footer } from "./globals/footer/config";
 import { additionalUiLabelFields } from "./ui-labels";
 import { frontendCacheInvalidationPlugin } from "./plugins/frontend-cache-invalidation";
+import { editorialDraftsPlugin } from "./common/editorial-drafts";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -68,12 +69,24 @@ export default buildConfig({
         { label: { en: "Azul", es: "Azul" }, value: "azul" },
       ],
     }),
+    editorialDraftsPlugin,
     frontendCacheInvalidationPlugin({
       url: process.env.FRONTEND_CACHE_INVALIDATION_URL,
       secret: process.env.CMS_CACHE_INVALIDATION_SECRET,
     }),
   ],
   db: mongooseAdapter({
+    afterOpenConnection: async (adapter) => {
+      // Mongoose normally initializes in the background and ignores index errors.
+      // Wait for that work to settle before transactions, preserving that policy.
+      await Promise.allSettled(
+        [
+          ...Object.values(adapter.collections),
+          ...Object.values(adapter.versions),
+          adapter.globals,
+        ].map((model) => model.init()),
+      );
+    },
     url: process.env.DATABASE_URI!,
   }),
   globals: [footer(process.env.LIVE_PREVIEW_URL)],

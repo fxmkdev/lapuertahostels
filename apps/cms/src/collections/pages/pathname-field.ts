@@ -1,5 +1,5 @@
 import type { TFunction } from "@payloadcms/translations";
-import type { Field, FieldHook, TextField, ValidateOptions } from "payload";
+import type { Field, TextField, ValidateOptions } from "payload";
 
 import { text } from "payload/shared";
 
@@ -36,9 +36,6 @@ export function pagePathnameFields(): Field[] {
         placeholder: "e.g. /experiences/lost-city",
         position: "sidebar",
       },
-      hooks: {
-        afterChange: [createRedirectForPreviousPathname],
-      },
       index: true,
       label: {
         en: "Pathname",
@@ -69,59 +66,6 @@ export function pagePathnameFields(): Field[] {
     },
   ];
 }
-
-const createRedirectForPreviousPathname: FieldHook = async ({
-  operation,
-  previousDoc,
-  previousValue,
-  req,
-  siblingData,
-  value,
-}) => {
-  if (operation !== "update") {
-    return;
-  }
-  if (!previousDoc) {
-    return;
-  }
-  if (!siblingData["pathname_createRedirect"]) {
-    return;
-  }
-  if (typeof previousValue !== "string" || typeof value !== "string") {
-    return;
-  }
-  if (previousValue === value) {
-    return;
-  }
-
-  const previousPageId = previousDoc.id as string | undefined;
-  if (!previousPageId) {
-    return;
-  }
-
-  const redirects = await req.payload.find({
-    collection: "redirects",
-    pagination: false,
-    where: {
-      fromPathname: { equals: previousValue },
-    },
-  });
-
-  if (redirects.totalDocs > 0) {
-    // Redirect already exists, so we don't need to create it again.
-    console.log(`Redirect already exists for ${previousValue}`);
-    return;
-  }
-
-  console.log(`Creating redirect for ${previousValue}`);
-  await req.payload.create({
-    collection: "redirects",
-    data: {
-      fromPathname: previousValue,
-      to: { page: previousPageId },
-    },
-  });
-};
 
 async function validatePagePathname(
   value: null | string | undefined,

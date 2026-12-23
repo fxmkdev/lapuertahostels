@@ -15,6 +15,7 @@ export function usePageFragments(pageId: string | undefined) {
   const [result, setResult] = useState<FragmentResult>();
   const params = new URLSearchParams({
     depth: "0",
+    draft: "true",
     "select[hero]": "true",
     "select[content]": "true",
     ...(locale ? { locale } : {}),
