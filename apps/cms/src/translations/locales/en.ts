@@ -1,5 +1,19 @@
 export const en = {
   cmsPlugin: {
+    translationStatus: {
+      title: "Translation status",
+      description:
+        "The current language includes unsaved edits. Other languages show saved content. Optional fields are checked when used in another language.",
+      complete: "Complete",
+      missing_one: "{{count}} missing field",
+      missing_other: "{{count}} missing fields",
+      saveFirst: "Save to check",
+      updating: "Updating…",
+      failed: "Unable to check translations.",
+      retry: "Retry",
+      navigationFailed:
+        "Unable to open this field. Use its breadcrumb to find it in the form.",
+    },
     admin: {
       groups: { admin: "Administration", content: "Content" },
     },

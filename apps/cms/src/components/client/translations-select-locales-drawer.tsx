@@ -1,5 +1,7 @@
 "use client";
 
+import { TRANSLATIONS_UPDATED_EVENT } from "../../translation-status/types";
+
 import type { CollectionSlug, GlobalSlug, Locale } from "payload";
 
 import {
@@ -121,6 +123,7 @@ export function SelectLocalesDrawer({
               );
               if (response.ok) {
                 await updateData();
+                window.dispatchEvent(new Event(TRANSLATIONS_UPDATED_EVENT));
                 closeModal(modalSlug);
                 toast.success(
                   t("cmsPlugin:translations:autoTranslatedSuccessfully"),
