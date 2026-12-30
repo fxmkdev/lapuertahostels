@@ -1,3 +1,4 @@
+// Temporary snapshot rollout canary; close this PR after validation.
 import { bindMediaTarget, withMediaJob } from "../media-coordination.mjs";
 import { appendFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
