@@ -74,6 +74,23 @@ test("an editorial preview shell can bootstrap while its public brand is unavail
   );
 });
 
+test.each(["pages/page", "brands/hidden"])(
+  "%s can bootstrap without any published brands",
+  async (path) => {
+    cms.brands = [];
+    cms.page = page("hidden");
+    const result = await load(`?preview=${path}`);
+    expect(result.data.isContentPreview).toBe(true);
+    expect(result.data.environment.preview).toBe(path);
+    expect(result.data.allBrands).toEqual([]);
+    expect(result.data.brand.name).toBe("");
+    expect(result.data.brand.logo).toBe("");
+    const headers = new Headers(result.init?.headers);
+    expect(headers.get("Cache-Control")).toContain("no-store");
+    expect(headers.get("X-Robots-Tag")).toContain("noindex");
+  },
+);
+
 test("an entirely unpublished site returns 404 instead of a server error", async () => {
   cms.brands = [];
   await expect(load()).rejects.toMatchObject({ status: 404 });

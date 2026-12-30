@@ -62,12 +62,12 @@ Compose services initialize a single-node replica set. Host-side connections use
 ### Preview and rollout
 
 Live Preview supports never-published pages and draft-only pathname changes in
-both the iframe and popup. The website initially serves an empty, uncached,
-non-indexable shell; the existing origin- and window-bound CMS bridge populates
-it using the editor's CMS session. A preview URL alone grants no draft access.
-The frontend API key and anonymous API requests can read published content only;
-version history is restricted to CMS editors/admins and the privileged test
-role.
+both the iframe and popup, including when no brands are published. The website
+initially serves an empty, uncached, non-indexable shell; the existing origin-
+and window-bound CMS bridge populates it using the editor's CMS session. A
+preview URL alone grants no draft access. The frontend API key and anonymous API
+requests can read published content only; version history is restricted to CMS
+editors/admins and the privileged test role.
 
 Draft saves do not create redirects, synchronize public home links, or clear
 website caches. Publishing compares pathnames with the previous published

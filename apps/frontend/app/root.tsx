@@ -28,7 +28,10 @@ import {
   tryGetPage,
 } from "./cms-data.server";
 import { OptInLivePreview } from "./common/live-preview";
-import { isEditorialPreview } from "./common/editorial-preview";
+import {
+  isEditorialPreview,
+  previewShellBrand,
+} from "./common/editorial-preview";
 import type { ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 import {
@@ -161,7 +164,9 @@ export async function loader({ request, url, context }: LoaderFunctionArgs) {
     isAuthorized,
   );
   const fallbackBrand =
-    allBrands.find((brand) => brand.id === "puerta") ?? allBrands[0];
+    allBrands.find((brand) => brand.id === "puerta") ??
+    allBrands[0] ??
+    (isEditorialPreview(preview) ? previewShellBrand : undefined);
   const brand =
     sharedPreview?.brand ??
     allBrands.find((brand) => brand.id === brandId) ??

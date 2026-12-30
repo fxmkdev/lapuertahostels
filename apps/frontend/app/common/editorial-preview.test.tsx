@@ -1,12 +1,21 @@
 import { render, screen } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import { fetchMock, i18n, sendUpdate } from "./live-preview.test-helpers";
-import { EditorialPreview, isEditorialPreview } from "./editorial-preview";
+import {
+  fetchMock,
+  i18n,
+  sendUpdate,
+  environment,
+} from "./live-preview.test-helpers";
+import {
+  EditorialPreview,
+  isEditorialPreview,
+  previewShellBrand,
+} from "./editorial-preview";
 
 vi.mock("react-router", () => ({
   useRouteLoaderData: () => ({
-    brand: { id: "puerta", name: "Published brand" },
+    brand: previewShellBrand,
     allBrands: [],
     footer: {},
     publishedLocales: [],
@@ -46,19 +55,54 @@ test("bootstraps an unpublished page through the authenticated bridge without in
   expect(screen.getByText("Private draft page")).toBeInTheDocument();
 });
 
-test("a preview URL without a CMS window cannot load unpublished content", async () => {
-  vi.stubGlobal("opener", null);
-  render(
-    <I18nextProvider i18n={i18n}>
-      <EditorialPreview path="pages/page-one" />
-    </I18nextProvider>,
-  );
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Could not connect",
-  );
-  expect(screen.queryByRole("article")).not.toBeInTheDocument();
-  expect(fetchMock).not.toHaveBeenCalled();
-});
+test.each(["pages/page-one", "brands/brand-one"])(
+  "%s loads authenticated draft branding without a published brand",
+  async (path) => {
+    environment.preview = path;
+    const draftBrand = { id: "brand-one", name: "Unpublished brand" };
+    const draftPage = {
+      id: "page-one",
+      title: "Never-published content",
+      brand: draftBrand,
+    };
+    fetchMock.mockResolvedValue(
+      Response.json(
+        path.startsWith("pages/")
+          ? draftPage
+          : { ...draftBrand, homeLink: { doc: draftPage } },
+      ),
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <EditorialPreview path={path} />
+      </I18nextProvider>,
+    );
+    expect(
+      await screen.findByText("Never-published content"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toHaveTextContent("Unpublished brand");
+    expect(fetchMock).toHaveBeenCalledWith(path, expect.anything());
+    expect(window.fetch).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["pages/page-one", "brands/brand-one"])(
+  "%s without a CMS window cannot load unpublished content",
+  async (path) => {
+    environment.preview = path;
+    vi.stubGlobal("opener", null);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <EditorialPreview path={path} />
+      </I18nextProvider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not connect",
+    );
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
 
 test.each([
   "pages/",

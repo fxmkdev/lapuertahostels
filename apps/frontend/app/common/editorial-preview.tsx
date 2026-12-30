@@ -11,6 +11,17 @@ import { Footer } from "~/layout/footer";
 import { ThemeProvider } from "~/themes";
 import { OptInLivePreview } from "./live-preview";
 
+// Neutral chrome defaults only; unpublished CMS data still comes from the bridge.
+export const previewShellBrand: Brand = {
+  id: "puerta",
+  name: "",
+  logo: "",
+  rootPath: "/",
+  themeColor: "puerta",
+  createdAt: "1970-01-01T00:00:00.000Z",
+  updatedAt: "1970-01-01T00:00:00.000Z",
+};
+
 export function isEditorialPreview(
   value: string | null | undefined,
 ): value is string {
