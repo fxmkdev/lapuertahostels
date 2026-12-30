@@ -15,8 +15,8 @@ test(
   { skip: !uri, timeout: 15000 },
   async () => {
     assert(/^mongodb:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(uri));
-    const a = new MongoClient(uri),
-      b = new MongoClient(uri);
+    const a = new MongoClient(uri, { directConnection: true }),
+      b = new MongoClient(uri, { directConnection: true });
     const db = a.db("cleanup_" + randomUUID().replaceAll("-", ""));
     try {
       const target = {
@@ -97,7 +97,7 @@ test(
   { skip: !uri },
   async () => {
     assert(/^mongodb:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(uri));
-    const client = new MongoClient(uri);
+    const client = new MongoClient(uri, { directConnection: true });
     const db = client.db("cleanup_" + randomUUID().replaceAll("-", ""));
     try {
       const { AmbiguousMutation } = await import("../media-coordination.mjs");

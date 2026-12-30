@@ -59,6 +59,20 @@ test("brand selection redirects to its real homepage without losing preview para
   expect(location.searchParams.get("skipcache")).toBe("true");
 });
 
+test("a never-published banner uses an empty identity shell for authenticated bootstrap", async () => {
+  vi.mocked(getBanner).mockRejectedValueOnce(
+    new Response(null, { status: 404 }),
+  );
+  const result = await loadSharedPreview(
+    request,
+    new URL("http://preview.local/en?preview=banners/private"),
+    "en",
+    brands,
+    true,
+  );
+  expect(result?.banner).toEqual({ id: "private" });
+});
+
 test("maintenance authorization is not bypassed by a preview redirect", async () => {
   const url = new URL(
     "http://preview.local/en?preview=globals/footer&previewBrand=aqua",

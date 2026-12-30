@@ -8,6 +8,7 @@ export const adminResources: Resource = {
         scenario: "Preview scenario",
         notFound: "Page not found",
         serverError: "Server error",
+        connecting: "Connecting to the CMS preview…",
         connection:
           "Could not connect to the CMS for live preview. Showing the last loaded content. Reopen live preview from the CMS.",
         authentication:
@@ -31,6 +32,7 @@ export const adminResources: Resource = {
         scenario: "Escenario de vista previa",
         notFound: "Página no encontrada",
         serverError: "Error del servidor",
+        connecting: "Conectando con la vista previa del CMS…",
         connection:
           "No se pudo conectar con el CMS para la vista previa en vivo. Se muestra el último contenido cargado. Abre de nuevo la vista previa en vivo desde el CMS.",
         authentication:

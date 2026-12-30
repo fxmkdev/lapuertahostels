@@ -5,7 +5,6 @@ import type { Endpoint, TypedLocale } from "payload";
 
 import { convertHTMLToLexical } from "@payloadcms/richtext-lexical";
 import { convertLexicalToHTML } from "@payloadcms/richtext-lexical/html";
-import { type ObjectId as ObjectIdType } from "bson";
 import { JSDOM } from "jsdom";
 import { addLocalesToRequestFromData } from "payload";
 
@@ -13,6 +12,10 @@ import { canManageContent } from "../common/access-control";
 import { getEditorConfig } from "../common/editor";
 import { translate } from "../common/translation";
 import { getValueByPath } from "../common/utils";
+import {
+  readTranslationDocument,
+  saveTranslations,
+} from "./translation-document";
 import {
   getTranslationTarget,
   isResponse,
@@ -33,24 +36,12 @@ export const autoTranslateEndpoint: Endpoint = {
       throw new Error("No JSON body");
     }
 
-    const { ObjectId } = await import("bson");
-
     const target = getTranslationTarget(req);
     if (isResponse(target)) {
       return target;
     }
 
-    const originalDoc = target.collection
-      ? await req.payload.db.connection
-          .collection<{ _id: ObjectIdType | string }>(target.collection)
-          .findOne({
-            _id: ObjectId.isValid(target.id!)
-              ? new ObjectId(target.id!)
-              : target.id!,
-          })
-      : await req.payload.db.connection
-          .collection("globals")
-          .findOne({ globalType: target.global });
+    const originalDoc = await readTranslationDocument(req, target);
     if (!originalDoc) {
       throw new Error("Document not found");
     }
@@ -117,13 +108,14 @@ export const autoTranslateEndpoint: Endpoint = {
             )
           ).text;
 
-          textInAllLocales[tl!] = isRichText
+          const value = isRichText
             ? convertHTMLToLexical({
                 editorConfig: editorConfig!,
                 html: resultText,
                 JSDOM,
               })
             : resultText;
+          return { locale: tl, value };
         } catch (e) {
           console.error(`Failed to translate to ${tl}: ${e}`);
           throw e;
@@ -135,18 +127,10 @@ export const autoTranslateEndpoint: Endpoint = {
       throw new Error("Some texts failed to translate");
     }
 
-    await req.payload.db.connection
-      .collection<{
-        _id: ObjectIdType | string;
-      }>(target.collection || "globals")
-      .updateOne(
-        { _id: originalDoc._id },
-        {
-          $set: {
-            [target.fieldPath]: textInAllLocales,
-          },
-        },
-      );
+    const translations = promises.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    await saveTranslations(req, target, originalDoc, translations);
 
     console.log("Text translated successfully");
 

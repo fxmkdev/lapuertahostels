@@ -27,7 +27,7 @@ export default function Route() {
   const root = useRouteLoaderData<typeof rootLoader>("root")!;
   const { scenario, setScenario } = useCommonPreviewScenario();
   return (
-    <OptInLivePreview path="globals/common" data={common} depth={2}>
+    <OptInLivePreview path="globals/common" data={common} depth={2} bootstrap>
       {(liveCommon) => (
         <CommonPreview
           common={liveCommon}

@@ -1,7 +1,84 @@
+diff --git a/dist/collections/operations/findByID.js b/dist/collections/operations/findByID.js
+index 0b7b7d365b50e43ac8d220efb49b0dbc2f526e8c..e8571feff8d5550dbf4792984665b92532c345f6 100644
+--- a/dist/collections/operations/findByID.js
++++ b/dist/collections/operations/findByID.js
+@@ -216,7 +216,7 @@ export const findByIDOperation = async (incomingArgs)=>{
+         // /////////////////////////////////////
+         // Replace document with draft if available
+         // /////////////////////////////////////
+-        if (!shouldQueryDrafts && replaceWithVersion && hasDraftsEnabled(collectionConfig)) {
++        if (!args.data && !shouldQueryDrafts && replaceWithVersion && hasDraftsEnabled(collectionConfig)) {
+             result = await replaceWithDraftIfAvailable({
+                 accessResult,
+                 doc: result,
+diff --git a/dist/globals/operations/findOne.js b/dist/globals/operations/findOne.js
+index 6ad0924edad3dd569e59573d73ace223b7f59beb..579749fe1000a571320c3a8f3bb0161ed7761879 100644
+--- a/dist/globals/operations/findOne.js
++++ b/dist/globals/operations/findOne.js
+@@ -119,7 +119,7 @@ export const findOneOperation = async (args)=>{
+         // /////////////////////////////////////
+         // Replace document with draft if available
+         // /////////////////////////////////////
+-        if (replaceWithVersion && hasDraftsEnabled(globalConfig)) {
++        if (!args.data && replaceWithVersion && hasDraftsEnabled(globalConfig)) {
+             doc = await replaceWithDraftIfAvailable({
+                 accessResult,
+                 doc,
+diff --git a/dist/globals/operations/restoreVersion.js b/dist/globals/operations/restoreVersion.js
+index 2a4cc37ab4e5d30c352bacc5ed798188ae3f8c5a..0c71a4fde3d65157735d3a7df69f73b8713e8c54 100644
+--- a/dist/globals/operations/restoreVersion.js
++++ b/dist/globals/operations/restoreVersion.js
+@@ -7,6 +7,7 @@ import { afterRead } from '../../fields/hooks/afterRead/index.js';
+ import { commitTransaction } from '../../utilities/commitTransaction.js';
+ import { initTransaction } from '../../utilities/initTransaction.js';
+ import { killTransaction } from '../../utilities/killTransaction.js';
++import { saveVersion } from '../../versions/saveVersion.js';
+ import { getRestoredStatusesToAuthorize } from '../../versions/getRestoredStatusesToAuthorize.js';
+ export const restoreVersionOperation = async (args)=>{
+     const { id, depth, draft, globalConfig, overrideAccess, populate, showHiddenFields } = args;
+@@ -108,7 +109,15 @@ export const restoreVersionOperation = async (args)=>{
+             req
+         });
+         let result = rawVersion.version;
+-        if (global) {
++        if (draft) {
++            result = await saveVersion({
++                global: globalConfig,
++                docWithLocales: result,
++                draft: true,
++                payload,
++                req
++            });
++        } else if (global) {
+             // Ensure updatedAt date is always updated
+             result.updatedAt = new Date().toISOString();
+             result = await payload.db.updateGlobal({
+@@ -116,14 +125,12 @@ export const restoreVersionOperation = async (args)=>{
+                 data: result,
+                 req
+             });
+-            const now = new Date().toISOString();
+-            result = await payload.db.createGlobalVersion({
+-                autosave: false,
+-                createdAt: result.createdAt ? new Date(result.createdAt).toISOString() : now,
+-                globalSlug: globalConfig.slug,
+-                req,
+-                updatedAt: draft ? now : new Date(result.updatedAt).toISOString(),
+-                versionData: result
++            await saveVersion({
++                global: globalConfig,
++                docWithLocales: result,
++                operation: 'restoreVersion',
++                payload,
++                req
+             });
+         } else {
+             result = await payload.db.createGlobal({
 diff --git a/dist/globals/operations/update.js b/dist/globals/operations/update.js
+index 98afdcd21c41990ebc41c292f860d24c5bd05a9d..4ee7b1e18e704629501033b5f4ca8a8b5fef61ae 100644
 --- a/dist/globals/operations/update.js
 +++ b/dist/globals/operations/update.js
-@@ -213,6 +213,7 @@
+@@ -213,6 +213,7 @@ export const updateOperation = async (args)=>{
              fieldsToValidate: submittedTopLevelFieldNames,
              global: globalConfig,
              operation: 'update',
@@ -10,9 +87,10 @@ diff --git a/dist/globals/operations/update.js b/dist/globals/operations/update.
              skipValidation: isSavingDraft && !hasDraftValidationEnabled(globalConfig)
          };
 diff --git a/dist/uploads/getExternalFile.js b/dist/uploads/getExternalFile.js
+index 4aaf1d6f41493161de39e478ea467de17da4d679..8d6d4f6591d6f64fc6cac3e651095c7a96f32618 100644
 --- a/dist/uploads/getExternalFile.js
 +++ b/dist/uploads/getExternalFile.js
-@@ -94,7 +94,7 @@
+@@ -94,7 +94,7 @@ export const getExternalFile = async ({ data, req, uploadConfig })=>{
              name: filename,
              data: Buffer.from(data),
              mimetype: res.headers.get('content-type') || undefined,
@@ -22,9 +100,10 @@ diff --git a/dist/uploads/getExternalFile.js b/dist/uploads/getExternalFile.js
      }
      throw new APIError('Invalid file url', 400);
 diff --git a/dist/utilities/isURLAllowed.js b/dist/utilities/isURLAllowed.js
+index 4c65669a8f4e0284103c87af6f64a747b8dab442..dd1e1574bf3c31a28ef4fee32149d868784a0068 100644
 --- a/dist/utilities/isURLAllowed.js
 +++ b/dist/utilities/isURLAllowed.js
-@@ -5,7 +5,7 @@
+@@ -5,7 +5,7 @@ export const isURLAllowed = (url, allowList)=>{
          return allowList.some((allowItem)=>{
              return Object.entries(allowItem).every(([key, value])=>{
                  // Skip undefined or null values

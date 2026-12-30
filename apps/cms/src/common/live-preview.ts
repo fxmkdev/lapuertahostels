@@ -7,7 +7,12 @@ export function getLivePreviewUrl(
   dataPath: string,
   locale: string,
 ) {
-  const url = new URL(pathname, baseUrl);
+  const url = new URL(baseUrl);
+  const pagePath =
+    typeof pathname === "string" && pathname.startsWith("/") && pathname !== "/"
+      ? pathname
+      : "";
+  url.pathname = `/${encodeURIComponent(locale)}${pagePath}`;
   url.searchParams.set("lng", locale);
   url.searchParams.set("preview", dataPath);
   url.searchParams.set("skipcache", "true");

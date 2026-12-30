@@ -14,6 +14,7 @@ type RequestHandler = NonNullable<
 
 export type PreviewSnapshot<T> = {
   data: T;
+  hasLoaded?: boolean;
   error: "authentication" | "request" | "connection" | null;
 };
 
@@ -30,20 +31,18 @@ export function createPreviewRequestHandler<T>({
 }) {
   const bridge = createPreviewBridgeClient(documentPath, locale);
   let lastValidData = initialData;
+  let hasLoaded = false;
   let latestRequest = 0;
   const expectedId = isGlobalPreviewPath(documentPath)
     ? undefined
     : (initialData as { id?: unknown }).id;
 
-  const requestHandler: RequestHandler = async (args) => {
+  const refresh = async (serverURL: string, depth: number) => {
     const request = ++latestRequest;
     let error: PreviewSnapshot<T>["error"] = "request";
 
     try {
-      const response = await bridge.request(
-        args.serverURL,
-        args.data.depth ?? 0,
-      );
+      const response = await bridge.request(serverURL, depth);
 
       if (response.status === 401 || response.status === 403) {
         error = "authentication";
@@ -57,12 +56,13 @@ export function createPreviewRequestHandler<T>({
 
       if (request === latestRequest) {
         lastValidData = document as T;
-        onChange({ data: lastValidData, error: null });
+        hasLoaded = true;
+        onChange({ data: lastValidData, error: null, hasLoaded });
       }
     } catch (cause) {
       if (cause instanceof PreviewConnectionError) error = "connection";
       if (request === latestRequest) {
-        onChange({ data: lastValidData, error });
+        onChange({ data: lastValidData, error, hasLoaded });
       }
     }
 
@@ -70,9 +70,12 @@ export function createPreviewRequestHandler<T>({
     // Otherwise the SDK either caches the error body or rejects without handling it.
     return Response.json(lastValidData);
   };
+  const requestHandler: RequestHandler = (args) =>
+    refresh(args.serverURL, args.data.depth ?? 0);
 
   return {
     requestHandler,
+    refresh,
     cancelPending: () => {
       latestRequest++;
       bridge.cancelPending();

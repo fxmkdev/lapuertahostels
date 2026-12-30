@@ -8,6 +8,8 @@ import {
   useConfig,
   useDocumentInfo,
   useFormModified,
+  useFormProcessing,
+  useFormBackgroundProcessing,
   useLocale,
   useModal,
   useTranslation,
@@ -24,6 +26,7 @@ import type {
 
 import { DrawerContent } from "./translations-drawer-content";
 import styles from "./translations-field-label.module.css";
+import { useTranslationDocument } from "./use-translation-document";
 
 export { CheckboxInput } from "./translation-checkbox-input";
 
@@ -43,6 +46,9 @@ export function TranslationsFieldLabelClient({
   const { id, collectionSlug, globalSlug } = useDocumentInfo();
   const locale = useLocale();
   const isModified = useFormModified();
+  const processing = useFormProcessing();
+  const saving = useFormBackgroundProcessing();
+  const { drafts, flushDraft } = useTranslationDocument();
 
   const { i18n, t } = useTranslation<TranslationsObject, TranslationsKey>();
   const depth = useDrawerDepth();
@@ -60,7 +66,8 @@ export function TranslationsFieldLabelClient({
     throw new Error("number ids are not supported");
   }
 
-  const translationsDisabled = (collectionSlug && !id) || isModified;
+  const translationsDisabled =
+    (collectionSlug && !id) || processing || saving || (!drafts && isModified);
 
   //  The Label is also rendered in the List view, here without path, see https://payloadcms.com/docs/fields/overview#label
   if (!path) {
@@ -81,7 +88,9 @@ export function TranslationsFieldLabelClient({
             title={
               translationsDisabled
                 ? t(
-                    "cmsPlugin:translations:pleaseSaveYourChangesToEnableAutoTranslate",
+                    drafts
+                      ? "cmsPlugin:translations:waitingForDraft"
+                      : "cmsPlugin:translations:pleaseSaveYourChangesToEnableAutoTranslate",
                   )
                 : undefined
             }
@@ -89,7 +98,9 @@ export function TranslationsFieldLabelClient({
             <button
               className={styles.translationsButton}
               disabled={translationsDisabled}
-              onClick={() => openModal(modalSlug)}
+              onClick={async () => {
+                if (await flushDraft()) openModal(modalSlug);
+              }}
               type="button"
             >
               {i18n.t("cmsPlugin:translations:translationsButtonLabel")}

@@ -1,4 +1,5 @@
 import type { PayloadRequest } from "payload";
+import { updateDerivedHomeLink } from "./derived-home-link";
 
 import {
   createIsolatedLocalRequest,
@@ -38,6 +39,7 @@ export async function syncBrandHomeLink({
     id: brandId,
     collection: "brands",
     locale: "all",
+    draft: false,
     req: createIsolatedLocalRequest(req),
     select: {
       rootPath: true,
@@ -62,6 +64,7 @@ export async function syncBrandHomeLink({
     where: {
       and: [
         { brand: { equals: brandId } },
+        { _status: { equals: "published" } },
         {
           or: rootPathsByLocale.map(({ localeId, rootPath }) => ({
             [`pathname.${localeId}`]: { equals: rootPath },
@@ -72,21 +75,16 @@ export async function syncBrandHomeLink({
   });
 
   const homePage = homePages.docs[0];
-  await req.payload.update({
-    id: brandId,
-    collection: "brands",
-    data: {
-      homeLink: homePage
-        ? {
-            doc: homePage.id,
-            linkType: "internal",
-          }
-        : {},
-    },
-    locale: "en",
-    overrideAccess: true,
+  await updateDerivedHomeLink(
     req,
-  });
+    brandId,
+    homePage
+      ? {
+          doc: homePage.id,
+          linkType: "internal",
+        }
+      : {},
+  );
 }
 
 export function getRootPathsByLocale(rootPath: unknown, localeIds: string[]) {

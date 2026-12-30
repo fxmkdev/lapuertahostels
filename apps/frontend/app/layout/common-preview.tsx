@@ -24,7 +24,8 @@ export function CommonPreview({
 }) {
   const { t } = useTranslation("admin", { lng: root.adminLocale });
   const [headerHeight, setHeaderHeight] = useState(0);
-  const brand = root.allBrands.find((brand) => brand.id === "puerta")!;
+  const brand =
+    root.allBrands.find((brand) => brand.id === "puerta") ?? root.brand;
   const toolbar = (
     <label className="flex items-center gap-3">
       {t("livePreview.scenario")}

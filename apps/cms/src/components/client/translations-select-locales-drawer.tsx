@@ -20,6 +20,7 @@ import { getLabelText } from "../../common/labels";
 import { Label } from "./labels";
 import { CheckboxInput } from "./translation-checkbox-input";
 import styles from "./translations-select-locales-drawer.module.css";
+import { useTranslationDocument } from "./use-translation-document";
 
 type SelectLocalesDrawerProps = {
   collectionSlug?: CollectionSlug;
@@ -48,6 +49,8 @@ export function SelectLocalesDrawer({
 }: SelectLocalesDrawerProps) {
   const { closeModal } = useModal();
   const { i18n, t } = useTranslation<TranslationsObject, TranslationsKey>();
+  const { drafts, refreshDocument, setProcessing, setModified } =
+    useTranslationDocument();
   const otherLocales = locales.filter(
     (locale) => locale.code !== currentLocale.code,
   );
@@ -93,6 +96,8 @@ export function SelectLocalesDrawer({
           disabled={isTranslating || selectedLocaleCodes.length === 0}
           onClick={async () => {
             setIsTranslating(true);
+            setModified(false);
+            setProcessing(true);
             try {
               const searchParams = new URLSearchParams();
               if (collectionSlug) {
@@ -120,25 +125,46 @@ export function SelectLocalesDrawer({
                 },
               );
               if (response.ok) {
+                await refreshDocument(selectedLocaleCodes.length);
                 await updateData();
                 closeModal(modalSlug);
                 toast.success(
-                  t("cmsPlugin:translations:autoTranslatedSuccessfully"),
+                  t(
+                    drafts
+                      ? "cmsPlugin:translations:savedAsDraft"
+                      : "cmsPlugin:translations:autoTranslatedSuccessfully",
+                  ),
                   {
                     duration: 3000,
                   },
                 );
               } else {
-                toast.error(t("cmsPlugin:translations:failedToAutoTranslate"), {
-                  duration: 3000,
-                });
+                if (response.status === 409) {
+                  // A different editor's change is now authoritative. Refresh before
+                  // allowing another autosave or translation to reuse the old form.
+                  await refreshDocument(0);
+                  await updateData();
+                }
+                toast.error(
+                  t(
+                    response.status === 409
+                      ? "cmsPlugin:translations:contentChanged"
+                      : "cmsPlugin:translations:failedToAutoTranslate",
+                  ),
+                  {
+                    duration: 3000,
+                  },
+                );
               }
+            } catch {
+              toast.error(t("cmsPlugin:translations:failedToAutoTranslate"));
             } finally {
+              setProcessing(false);
               setIsTranslating(false);
             }
           }}
           size="large"
-          type="submit"
+          type="button"
         >
           {isTranslating
             ? t("cmsPlugin:translations:translating")

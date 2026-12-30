@@ -1,6 +1,11 @@
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import type {
+  HeadersFunction,
+  LoaderFunctionArgs,
+  MetaFunction,
+} from "react-router";
 import {
   type LinksFunction,
+  data as responseData,
   isRouteErrorResponse,
   Links,
   Meta,
@@ -23,6 +28,10 @@ import {
   tryGetPage,
 } from "./cms-data.server";
 import { OptInLivePreview } from "./common/live-preview";
+import {
+  isEditorialPreview,
+  previewShellBrand,
+} from "./common/editorial-preview";
 import type { ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 import {
@@ -35,7 +44,7 @@ import type { Brand, LocaleConfig } from "@lapuertahostels/payload-types";
 import { GlobalErrorBoundary } from "./global-error-boundary";
 import { AnalyticsScript } from "./analytics-script";
 import { getAnalyticsScriptUrl } from "./analytics-proxy.server";
-import { i18nextMiddleware } from "./i18next.server";
+import { getLocale, i18nextMiddleware } from "./i18next.server";
 import { isAuthenticated } from "./common/auth";
 import { getVersion } from "./common/version.server";
 import { APIProvider as GoogleMapsAPIProvider } from "@vis.gl/react-google-maps";
@@ -109,7 +118,9 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export const middleware = [i18nextMiddleware];
 
-export async function loader({ request, url }: LoaderFunctionArgs) {
+export const headers: HeadersFunction = ({ loaderHeaders }) => loaderHeaders;
+
+export async function loader({ request, url, context }: LoaderFunctionArgs) {
   if (!process.env.PAYLOAD_CMS_BASE_URL) {
     throw new Error("PAYLOAD_CMS_BASE_URL is not set");
   }
@@ -118,7 +129,14 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   }
 
   const requestUrl = getRequestUrl(request, url);
-  const { pageUrl, locale } = getLocaleAndPageUrl(toRelativeUrl(requestUrl));
+  const { pageUrl, locale: pathLocale } = getLocaleAndPageUrl(
+    toRelativeUrl(requestUrl),
+  );
+  const locale =
+    pathLocale ??
+    (isEditorialPreview(requestUrl.searchParams.get("preview"))
+      ? getLocale(context)
+      : undefined);
   if (!locale) throw new Error("Locale has not been determined");
 
   const [page, allBrands, common, settings, footer] = await Promise.all([
@@ -135,9 +153,8 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
     !settings.maintenanceScreen?.show || (await isAuthenticated(request));
 
   // retrieving the brand from `allBrands`, `page.brand` does not have the right depth
-  const brandId = page
-    ? ((page.brand as Brand).id as BrandId)
-    : ("puerta" as BrandId);
+  const brandId =
+    typeof page?.brand === "string" ? page.brand : page?.brand?.id;
   const preview = requestUrl.searchParams.get("preview");
   const sharedPreview = await loadSharedPreview(
     request,
@@ -146,41 +163,64 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
     allBrands,
     isAuthorized,
   );
-  const brand = sharedPreview?.brand ?? allBrands.find((b) => b.id === brandId);
-  if (!brand) throw new Error("Brand not found");
+  const fallbackBrand =
+    allBrands.find((brand) => brand.id === "puerta") ??
+    allBrands[0] ??
+    (isEditorialPreview(preview) ? previewShellBrand : undefined);
+  const brand =
+    sharedPreview?.brand ??
+    allBrands.find((brand) => brand.id === brandId) ??
+    (!page || isEditorialPreview(preview) ? fallbackBrand : undefined);
+  // A published page can retain the ID of an inaccessible, unpublished brand.
+  if (!brand)
+    throw new Response(null, { status: 404, statusText: "Not Found" });
   const banner = sharedPreview?.banner ?? null;
-  const isContentPreview = !!sharedPreview || isCommonPreview(preview, pageUrl);
-  return {
-    isAuthorized,
-    isContentPreview,
-    banner,
-    locale,
-    adminLocale: await getPreviewAdminLocale(
-      request,
-      requestUrl,
+  const isContentPreview =
+    !!sharedPreview ||
+    isCommonPreview(preview, pageUrl) ||
+    isEditorialPreview(preview);
+  return responseData(
+    {
+      isAuthorized,
       isContentPreview,
-      !!settings.maintenanceScreen?.show,
-    ),
-    brand,
-    allBrands,
-    settings,
-    common,
-    footer,
-    environment: {
-      googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY!,
-      version: getVersion(),
-      payloadCmsBaseUrl:
-        process.env.PAYLOAD_CMS_PUBLIC_URL ?? process.env.PAYLOAD_CMS_BASE_URL,
-      mediaBaseUrl: process.env.MEDIA_PUBLIC_BASE_URL,
-      mediaUseDerivatives: process.env.MEDIA_USE_DERIVATIVES !== "false",
+      banner,
+      locale,
+      adminLocale: await getPreviewAdminLocale(
+        request,
+        requestUrl,
+        isContentPreview,
+        !!settings.maintenanceScreen?.show,
+      ),
+      brand,
+      allBrands,
+      settings,
+      common,
+      footer,
+      environment: {
+        googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY!,
+        version: getVersion(),
+        payloadCmsBaseUrl:
+          process.env.PAYLOAD_CMS_PUBLIC_URL ??
+          process.env.PAYLOAD_CMS_BASE_URL,
+        mediaBaseUrl: process.env.MEDIA_PUBLIC_BASE_URL,
+        mediaUseDerivatives: process.env.MEDIA_USE_DERIVATIVES !== "false",
 
-      preview: requestUrl.searchParams.get("preview") || undefined,
-      useImageCacheBuster: false, // Cache busting is only used in Storybook for Chromatic
+        preview: requestUrl.searchParams.get("preview") || undefined,
+        useImageCacheBuster: false, // Cache busting is only used in Storybook for Chromatic
+      },
+      analyticsEnabled: !isContentPreview && !!getAnalyticsScriptUrl(),
+      publishedLocales: settings.publishedLocales
+        .publishedLocales as LocaleConfig[],
     },
-    analyticsEnabled: !isContentPreview && !!getAnalyticsScriptUrl(),
-    publishedLocales: settings.publishedLocales
-      .publishedLocales as LocaleConfig[],
-  };
+    {
+      headers: isContentPreview
+        ? {
+            "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+          }
+        : undefined,
+    },
+  );
 }
 
 export const handle = {
@@ -216,9 +256,11 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
-        {rootLoaderData && !isMaintenanceError && (
-          <AnalyticsScript enabled={rootLoaderData.analyticsEnabled} />
-        )}
+        {rootLoaderData &&
+          !isMaintenanceError &&
+          !isEditorialPreview(rootLoaderData.environment.preview) && (
+            <AnalyticsScript enabled={rootLoaderData.analyticsEnabled} />
+          )}
       </head>
       <body className="bg-white text-neutral-900 antialiased">
         <HeaderHeightContext value={setHeaderHeight}>
@@ -260,44 +302,60 @@ export default function App() {
       }
       region={settings.maps?.region || undefined}
     >
-      <OptInLivePreview
-        path={`brands/${brand.id}`}
-        data={brand}
-        depth={BRANDS_DEPTH}
-      >
-        {(liveBrand) => {
-          const renderSite = (
-            previewBrand: Brand,
-            previewFooter: typeof footer,
-          ) => (
-            <SiteLayout
-              {...data}
-              brand={previewBrand}
-              footer={previewFooter}
-              previewBanner={!!banner}
-              onHeaderHeightChanged={setHeaderHeight}
-              headerNotice={
-                <LanguageSuggestion suggestion={pageData?.languageSuggestion} />
-              }
-            />
-          );
-          return banner ? (
-            <OptInLivePreview
-              path={`banners/${banner.id}`}
-              data={banner}
-              depth={2}
-            >
-              {(liveBanner) =>
-                renderSite({ ...liveBrand, banner: liveBanner }, footer)
-              }
-            </OptInLivePreview>
-          ) : (
-            <OptInLivePreview path="globals/footer" data={footer} depth={2}>
-              {(liveFooter) => renderSite(liveBrand, liveFooter)}
-            </OptInLivePreview>
-          );
-        }}
-      </OptInLivePreview>
+      {isEditorialPreview(environment.preview) ? (
+        <Outlet />
+      ) : (
+        <OptInLivePreview
+          path={`brands/${brand.id}`}
+          data={brand}
+          depth={BRANDS_DEPTH}
+        >
+          {(liveBrand) => {
+            const renderSite = (
+              previewBrand: Brand,
+              previewFooter: typeof footer,
+            ) => (
+              <SiteLayout
+                {...data}
+                brand={previewBrand}
+                footer={previewFooter}
+                previewBanner={!!banner}
+                onHeaderHeightChanged={setHeaderHeight}
+                headerNotice={
+                  <LanguageSuggestion
+                    suggestion={
+                      pageData && "languageSuggestion" in pageData
+                        ? pageData.languageSuggestion
+                        : undefined
+                    }
+                  />
+                }
+              />
+            );
+            return banner ? (
+              <OptInLivePreview
+                path={`banners/${banner.id}`}
+                data={banner}
+                depth={2}
+                bootstrap
+              >
+                {(liveBanner) =>
+                  renderSite({ ...liveBrand, banner: liveBanner }, footer)
+                }
+              </OptInLivePreview>
+            ) : (
+              <OptInLivePreview
+                path="globals/footer"
+                data={footer}
+                depth={2}
+                bootstrap
+              >
+                {(liveFooter) => renderSite(liveBrand, liveFooter)}
+              </OptInLivePreview>
+            );
+          }}
+        </OptInLivePreview>
+      )}
     </GoogleMapsAPIProvider>
   );
 }

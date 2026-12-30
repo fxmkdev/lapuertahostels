@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, assert, beforeEach, expect, test, vi } from "vitest";
 import {
   getSettings,
   loadData,
@@ -78,6 +78,7 @@ test("alternate URLs use exact translations and link x-default to the translated
     },
   );
   const data = await loadPage(args("/en/rooms"));
+  assert("content" in data, "Expected public page loader data");
   expect(data.alternateUrls).toEqual([
     { hrefLang: "en", href: "https://example.org/en/rooms" },
     { hrefLang: "es", href: "https://example.org/es/habitaciones" },
@@ -91,6 +92,7 @@ test("missing fallback translation omits x-default and keeps the page available"
     async (_, __, locale) => (locale === "es" ? "/" : null),
   );
   const data = await loadPage(args("/es"));
+  assert("content" in data, "Expected public page loader data");
   expect(data.alternateUrls).toEqual([
     { hrefLang: "es", href: "https://example.org/es" },
   ]);

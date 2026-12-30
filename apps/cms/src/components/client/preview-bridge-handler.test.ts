@@ -85,12 +85,15 @@ test("populates the latest CMS form on its own origin and returns only the docum
       "Content-Type": "application/json",
       "X-Payload-HTTP-Method-Override": "GET",
     },
-    body: JSON.stringify({
-      data: { ...formData, id: context!.id },
-      depth: 3,
-      flattenLocales: false,
-      locale: "en",
-    }),
+    body: expect.any(String),
+  });
+  expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toMatchObject({
+    data: { ...formData, id: context!.id },
+    depth: 3,
+    draft: true,
+    flattenLocales: false,
+    locale: "en",
+    populate: { brands: { navLinks: true }, pages: { content: true } },
   });
   expect(previewWindow.postMessage).toHaveBeenCalledWith(
     {

@@ -7,7 +7,10 @@ export function pageBrandField(): Field {
     name: "brand",
     type: "relationship",
     access: {
-      update: () => false,
+      // Autosave creates an empty initial draft; its first brand still needs to be chosen.
+      // Native version restoration must also retain this required relationship.
+      update: ({ doc, req }) =>
+        !doc?.brand || req.context.isRestoringVersion === true,
     },
     admin: {
       description: {
