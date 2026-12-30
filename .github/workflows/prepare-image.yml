@@ -49,7 +49,7 @@ jobs:
   prepare:
     name: Prepare image
     runs-on: ubuntu-latest
-    # This lock spans registry inspection, build, and alias publication. Its
+    # This lock spans registry inspection, build, and digest resolution. Its
     # group must differ from the caller's per-PR cancellation group.
     concurrency:
       group: ci-image-builder-${{ inputs.image_app }}

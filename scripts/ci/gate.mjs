@@ -1,19 +1,8 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const frontendChecks = [
-  "frontend-lint",
-  "frontend-check-format",
-  "frontend-typecheck",
-  "frontend-unit-tests",
-  "frontend-publish-chromatic",
-];
-export const cmsChecks = [
-  "cms-lint",
-  "cms-check-format",
-  "cms-typecheck",
-  "cms-unit-tests",
-];
+export const frontendChecks = ["frontend-checks", "frontend-publish-chromatic"];
+export const cmsChecks = ["cms-checks"];
 function requireSuccess(needs, name) {
   if (needs[name]?.result !== "success")
     throw new Error(
@@ -22,11 +11,11 @@ function requireSuccess(needs, name) {
 }
 export function validateMobilePrerequisites(needs) {
   requireSuccess(needs, "ci-tests");
-  requireSuccess(needs, "detect-changes");
+  requireSuccess(needs, "prepare");
   validateChangeFlags(needs);
 }
 function validateChangeFlags(needs) {
-  const changed = needs["detect-changes"].outputs;
+  const changed = needs.prepare.outputs;
   for (const flag of [
     "frontend_changed",
     "cms_changed",
@@ -41,14 +30,12 @@ function validateChangeFlags(needs) {
 }
 export function validatePrerequisites(needs, apps = ["frontend", "cms"]) {
   for (const name of [
-    "version",
-    "detect-changes",
+    "prepare",
     "ci-tests",
-    "admit-images",
     ...apps.map((app) => `${app}-build-push`),
   ])
     requireSuccess(needs, name);
-  if (needs["admit-images"].outputs.current !== "true")
+  if (needs.prepare.outputs?.current !== "true")
     throw new Error("Image requests were not admitted for this PR revision");
   const changed = validateChangeFlags(needs);
   if (changed.types_changed === "true")
@@ -85,7 +72,7 @@ export function validate(needs) {
       for (const name of checks) requireSuccess(needs, name);
   }
   const e2e =
-    needs["detect-changes"].outputs.e2e_changed === "true" ||
+    needs.prepare.outputs.e2e_changed === "true" ||
     ["frontend", "cms"].some(
       (app) => needs[`${app}-build-push`].outputs.checks === "true",
     );

@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { validate } from "./gate.mjs";
 import { output } from "./inputs.mjs";
 
 function execute(command, args) {
@@ -164,11 +165,7 @@ export async function prepareImage(
     await buildImage(inputs);
     source = await waitForImage(`${repository}:${buildTag}`, options);
   }
-  copyImage(source, image, options.run);
-  const resolved = await waitForImage(image, options, source);
-  if (resolved !== source)
-    throw new Error(`Image alias digest mismatch: ${image}`);
-  // Only the successful result gate promotes this image into the reuse cache.
+  // The version tag is a manual deployment target. Only return its name here.
   return {
     image,
     digest: source,
@@ -177,20 +174,27 @@ export async function prepareImage(
     built: build,
   };
 }
+export async function promoteImages(needs, options = {}) {
+  // Guard the registry writes even if this command runs outside the workflow.
+  validate(needs);
+  for (const app of ["frontend", "cms"]) {
+    const {
+      image,
+      digest,
+      cache_image: cacheImage,
+      built,
+    } = needs[`${app}-build-push`].outputs;
+    copyImage(digest, image, options.run);
+    await waitForImage(image, options, digest);
+    if (built === "true") copyImage(digest, cacheImage, options.run);
+  }
+}
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === "promote") {
-    const needs = JSON.parse(process.env.NEEDS);
-    for (const app of ["frontend", "cms"]) {
-      const {
-        digest,
-        cache_image: cacheImage,
-        built,
-      } = needs[`${app}-build-push`].outputs;
-      if (built === "true") copyImage(digest, cacheImage);
-    }
+    await promoteImages(JSON.parse(process.env.NEEDS));
   } else {
     const result = await prepareImage({
       app: process.env.APP,
@@ -205,7 +209,7 @@ if (
     output(result);
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `### ${process.env.APP}\n\n- Source changed: ${process.env.CHANGED}\n- Image: ${result.built ? "built (forced or cache miss)" : "reused"}\n- Checks required: ${result.checks}\n- Tag: \`${result.image}\`\n- Digest: \`${result.digest}\`\n\nReused images retain their original embedded version and provenance.\n`,
+      `### ${process.env.APP}\n\n- Source changed: ${process.env.CHANGED}\n- Image: ${result.built ? "built (forced or cache miss)" : "reused"}\n- Checks required: ${result.checks}\n- Version tag after validation: \`${result.image}\`\n- Digest: \`${result.digest}\`\n\nReused images retain their original embedded version and provenance.\n`,
     );
   }
 }

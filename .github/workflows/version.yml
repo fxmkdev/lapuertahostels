@@ -51,23 +51,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          installation-scope: root
-      - name: Install dependencies
-        run: pnpm --workspace-root install --frozen-lockfile
       - name: Get version
         id: get-version
-        run: |
-          RESULT=$(pnpm releaser get-version $([[ "${{ inputs.release }}" == 'true' ]] && echo '--release'))
-
-          echo $RESULT
-
-          echo "version=$(echo $RESULT | jq -r '.version')" >> "$GITHUB_OUTPUT"
-          echo "version_with_sha=$(echo $RESULT | jq -r '.versionWithSha')" >> "$GITHUB_OUTPUT"
-          echo "is_release=$(echo $RESULT | jq -r '.isRelease')" >> "$GITHUB_OUTPUT"
-          echo "is_new_release=$(echo $RESULT | jq -r '.isNewRelease')" >> "$GITHUB_OUTPUT"
-          echo "release_version=$(echo $RESULT | jq -r '.releaseVersion')" >> "$GITHUB_OUTPUT"
-          echo "prerelease_tag=$(echo $RESULT | jq -r '.prereleaseTag // ""')" >> "$GITHUB_OUTPUT"
-          echo "sha=$(echo $RESULT | jq -r '.sha')" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/version
+        with:
+          release: ${{ inputs.release }}
