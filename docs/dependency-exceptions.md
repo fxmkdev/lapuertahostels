@@ -334,9 +334,9 @@ Consumers:
 Remove when every matching consumer requires `3.1.5 on the 3.x line` or a
 verified secure successor.
 
-### `minimatch@10` → `11.0.10`
+### `minimatch@10` → `11.0.25`
 
-Security pin as of 2026-12-11: `11.0.10`.
+Security pin as of 2026-12-30: `11.0.25`.
 
 Consumers:
 [@eslint/config-array@0.23.5](https://registry.npmjs.org/@eslint/config-array/0.23.5)
@@ -357,10 +357,10 @@ The updated floor also covers
 and
 [matcher cache weighting bypass](https://github.com/advisories/GHSA-3924-r96c-gp9w).
 Remove when every matching consumer excludes all affected ranges by requiring
-`11.0.10` or a verified secure successor. Keep the filesystem-routes patch until
+`11.0.25` or a verified secure successor. Keep the filesystem-routes patch until
 its separate removal conditions are met.
 
-### `minimatch@11` → `11.0.10`
+### `minimatch@11` → `11.0.25`
 
 Added on 2026-12-11. Consumer:
 [glob@14.0.6](https://registry.npmjs.org/glob/14.0.6) `^11.0.5`.
@@ -368,7 +368,7 @@ Added on 2026-12-11. Consumer:
 This native 11.x path does not match the `minimatch@10` selector. Its constraint
 admits versions affected by the compilation, escaping, and cache advisories
 linked above. Remove only when every matching declaration excludes those ranges
-by requiring `11.0.10` or a verified secure successor, or when no matching path
+by requiring `11.0.25` or a verified secure successor, or when no matching path
 remains. A lockfile resolving a patched version is insufficient.
 
 ### `mongoose` → `9.13.6`
@@ -859,3 +859,24 @@ published to the advisory database on December 22. Restore an Axios override at
 admits affected versions. This supersedes the historical Axios removal entry.
 Remove this guard when every consumer requires at least 1.21.0 or no affected
 dependency path remains.
+
+## Axios and minimatch security follow-up, 2026-12-30
+
+Dependabot
+[alert #434](https://github.com/fxmkdev/lapuertahostels/security/dependabot/434)
+reports an
+[Axios URL restriction bypass](https://github.com/advisories/GHSA-26pv-57r2-4g6r).
+Raise the Axios override to **1.22.0**, the patched floor. DeepL 1.29.0 still
+requests `^1.20.0`; remove this guard only when every consumer requires at least
+1.22.0 or no affected dependency path remains. This supersedes the December 23
+Axios floor and the historical removal entry.
+
+Dependabot
+[alert #435](https://github.com/fxmkdev/lapuertahostels/security/dependabot/435)
+reports
+[minimatch compile-time denial of service](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
+Raise both the `minimatch@10` and `minimatch@11` overrides to **11.0.25**, the
+patched floor. The consumers listed above still admit affected releases; their
+removal conditions now require this floor or a verified secure successor. Retain
+the existing React Router filesystem-routes compatibility patch. These floors
+supersede the December 11 minimatch pins.
