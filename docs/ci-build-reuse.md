@@ -34,9 +34,9 @@ frontend and E2E.
 `Build / CMS: Verify Generated Types` runs alongside image preparation whenever
 CMS/type inputs change, validation is forced, or the baseline is missing. It
 regenerates both files and fails if they differ from the committed versions.
-Both images use the committed files, so they can build and publish version
-aliases while verification runs. Failed verification blocks application E2E,
-snapshot tests, validated cache promotion, and automatic deployment.
+Both images use the committed files, so they can build while verification runs.
+Failed verification blocks application E2E, snapshot tests, version tag
+publication, cache promotion, and automatic deployment.
 
 ## Images and versions
 
@@ -45,18 +45,17 @@ Each staging Fly registry repository stores successfully validated images under
 paths, contents, file modes, and a cache schema version. It excludes the run's
 injected `APP_VERSION`, allowing ordinary runs to reuse a prior build.
 
-The two image-preparation jobs always resolve an image. A cache hit is pinned to
-its digest and copied to the usual `v<version_with_sha>` tag without rebuilding.
-A missing image triggers a build plus the app's checks and E2E, even when the
-source comparison marked it unchanged. Authentication errors fail immediately;
-transient registry errors receive bounded retries and persistent errors fail.
-Builds use unique run/attempt tags before publishing the per-version alias.
+Each image-preparation job resolves an immutable digest. A cache hit avoids
+rebuilding. A missing image triggers a build plus the app's checks and E2E, even
+when the source comparison marked it unchanged. Authentication errors fail
+immediately; transient registry errors receive bounded retries and persistent
+errors fail. New images are pushed under unique run/attempt tags.
 
-An image is promoted to the fingerprint cache only after the final result gate
-has verified all required checks and E2E. A failed build or validation cannot
-seed the reuse cache. Per-version tags are published during image preparation,
-as before; automatic deployment waits for validation. Manual deployment should
-select a successful Build revision.
+After all required checks and E2E pass, `Build / Result` publishes the tested
+digests under the `v<version_with_sha>` tags used by manual Deploy. It verifies
+both aliases resolve to the expected digests and promotes newly built images to
+the fingerprint cache. Failed validation leaves existing version tags and cache
+entries untouched. Select a successful Build revision for manual Deploy.
 
 Reusing an image preserves its original embedded application version and image
 labels. Frontend and CMS can therefore report different build versions during
@@ -77,8 +76,8 @@ registry images remain reusable without contacting a builder.
 
 Each staging app has one image-preparation job running at a time across all PRs,
 main pushes, and manual runs. Other jobs wait in a `queue: max` concurrency
-group, covering registry inspection, building, and version-alias publication.
-Frontend and CMS can prepare images concurrently on their separate builders.
+group, covering registry inspection, building, and digest resolution. Frontend
+and CMS can prepare images concurrently on their separate builders.
 
 The caller also has a separate cancellation group for each app and PR. Once a
 new revision reaches image preparation, it cancels that PR's previous active or

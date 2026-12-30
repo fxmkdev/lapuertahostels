@@ -99,6 +99,10 @@ test("result gate waits for all three suites before promoting validated images",
   const gate = result.indexOf("node scripts/ci/gate.mjs");
   const promote = result.indexOf("node scripts/ci/images.mjs promote");
   assert(gate >= 0 && promote > gate);
+  // Warm-cache runs also need to publish version tags for manual Deploy.
+  const publication = result.slice(gate, promote);
+  assert.match(publication, /docker\/login-action/);
+  assert.doesNotMatch(publication, /if:|continue-on-error/);
 });
 test("pnpm caches isolate installation scopes and include toolchain and dependency inputs", () => {
   assert.match(setup, /installation-scope:[\s\S]*required: true/);

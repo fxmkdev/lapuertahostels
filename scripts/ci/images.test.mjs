@@ -1,3 +1,4 @@
+import { fixture } from "./test-helpers/gate.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -10,6 +11,7 @@ import {
   inspect,
   policy,
   prepareImage,
+  promoteImages,
   copyImage,
 } from "./images.mjs";
 
@@ -57,20 +59,22 @@ function registry(cached) {
       buildImage(actual) {
         builds++;
         assert.equal(actual.appVersion, "1.2.3");
-        images.set(`${repository}:${actual.buildTag}`, newHash);
+        images.set(
+          `registry.fly.io/${actual.imageApp}:${actual.buildTag}`,
+          newHash,
+        );
       },
     },
   };
 }
-test("registry cache hit copies the original digest without a build", async () => {
+test("registry cache hit resolves the original digest without publishing a version", async () => {
   const f = registry(true);
   const result = await prepareImage(inputs, f.options);
   assert.equal(f.builds, 0);
   assert.equal(result.built, false);
   assert.equal(result.checks, false);
   assert.equal(result.digest, `${repository}@sha256:${hash}`);
-  assert.equal(f.images.get(`${repository}:${inputs.imageTag}`), hash);
-  assert.ok(f.calls.some((args) => args.includes("--prefer-index=false")));
+  assert.equal(f.images.has(result.image), false);
 });
 test("missing image rebuilds and requires checks even for unchanged code", async () => {
   const f = registry(false);
@@ -79,6 +83,7 @@ test("missing image rebuilds and requires checks even for unchanged code", async
   assert.equal(result.built, true);
   assert.equal(result.checks, true);
   assert.equal(result.digest, `${repository}@sha256:${newHash}`);
+  assert.equal(f.images.has(result.image), false);
   // Failed validation must not leave a reusable cache entry.
   assert.equal(f.images.has(cacheImage), false);
 });
@@ -96,6 +101,7 @@ test("release/manual forcing builds a new version despite an existing cache and 
   assert.equal(result.checks, true);
   assert.equal(result.digest, `${repository}@sha256:${newHash}`);
   assert.equal(f.images.get(cacheImage), hash);
+  assert.equal(f.images.get(result.image), hash);
 });
 test("image fingerprints are isolated by app registry", async () => {
   const f = registry(true);
@@ -282,11 +288,60 @@ await prepareImage(${JSON.stringify({ ...inputs, app })}, {
     },
   );
 }
+async function preparedPair(f, rebuild) {
+  const needs = fixture(rebuild, rebuild);
+  for (const app of ["frontend", "cms"]) {
+    const imageApp = app + "-test";
+    if (!rebuild)
+      f.images.set(`registry.fly.io/${imageApp}:ci-v2-${hash}`, hash);
+    const result = await prepareImage({ ...inputs, app, imageApp }, f.options);
+    // GitHub Actions serializes job outputs as strings.
+    needs[`${app}-build-push`].outputs = {
+      ...result,
+      built: String(result.built),
+      checks: String(result.checks),
+    };
+  }
+  return needs;
+}
+test("failed type verification leaves neither manual Deploy nor cache tags", async () => {
+  const f = registry(false);
+  const needs = await preparedPair(f, true);
+  needs["verify-cms-types"].result = "failure";
+  await assert.rejects(promoteImages(needs, f.options), /verify-cms-types/);
+  for (const app of ["frontend", "cms"]) {
+    assert.equal(
+      f.images.has(`registry.fly.io/${app}-test:${inputs.imageTag}`),
+      false,
+    );
+    assert.equal(
+      f.images.has(`registry.fly.io/${app}-test:ci-v2-${hash}`),
+      false,
+    );
+  }
+});
+for (const rebuild of [true, false]) {
+  test(`validated ${rebuild ? "fresh builds" : "docs-only cache hits"} publish both manual Deploy tags`, async () => {
+    const f = registry(false);
+    const needs = await preparedPair(f, rebuild);
+    await promoteImages(needs, f.options);
+    for (const app of ["frontend", "cms"]) {
+      const { image, cache_image } = needs[`${app}-build-push`].outputs;
+      assert.equal(f.images.get(image), rebuild ? newHash : hash);
+      assert.equal(f.images.get(cache_image), rebuild ? newHash : hash);
+    }
+    assert.equal(
+      f.calls.filter((args) => args.includes("create")).length,
+      rebuild ? 4 : 2,
+    );
+  });
+}
 test("alias propagation waits for the expected digest", async () => {
   const f = registry(true);
+  const needs = await preparedPair(f, false);
   const run = f.options.run;
   let remaining = 2;
-  const result = await prepareImage(inputs, {
+  await promoteImages(needs, {
     ...f.options,
     run(command, args) {
       if (
@@ -298,7 +353,6 @@ test("alias propagation waits for the expected digest", async () => {
       return run(command, args);
     },
   });
-  assert.equal(result.digest, `${repository}@sha256:${hash}`);
   assert.ok(remaining < 0);
 });
 test("build policy covers both changed and unchanged apps", () => {
