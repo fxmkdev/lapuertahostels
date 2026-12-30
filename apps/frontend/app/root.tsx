@@ -150,9 +150,8 @@ export async function loader({ request, url, context }: LoaderFunctionArgs) {
     !settings.maintenanceScreen?.show || (await isAuthenticated(request));
 
   // retrieving the brand from `allBrands`, `page.brand` does not have the right depth
-  const brandId = page
-    ? ((page.brand as Brand).id as BrandId)
-    : ("puerta" as BrandId);
+  const brandId =
+    typeof page?.brand === "string" ? page.brand : page?.brand?.id;
   const preview = requestUrl.searchParams.get("preview");
   const sharedPreview = await loadSharedPreview(
     request,
@@ -161,8 +160,15 @@ export async function loader({ request, url, context }: LoaderFunctionArgs) {
     allBrands,
     isAuthorized,
   );
-  const brand = sharedPreview?.brand ?? allBrands.find((b) => b.id === brandId);
-  if (!brand) throw new Error("Brand not found");
+  const fallbackBrand =
+    allBrands.find((brand) => brand.id === "puerta") ?? allBrands[0];
+  const brand =
+    sharedPreview?.brand ??
+    allBrands.find((brand) => brand.id === brandId) ??
+    (!page || isEditorialPreview(preview) ? fallbackBrand : undefined);
+  // A published page can retain the ID of an inaccessible, unpublished brand.
+  if (!brand)
+    throw new Response(null, { status: 404, statusText: "Not Found" });
   const banner = sharedPreview?.banner ?? null;
   const isContentPreview =
     !!sharedPreview ||

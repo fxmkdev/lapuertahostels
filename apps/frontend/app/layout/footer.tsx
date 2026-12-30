@@ -23,12 +23,10 @@ type FooterProps = {
 export function Footer({ content, brand, allBrands }: FooterProps) {
   const { i18n, t } = useTranslation();
   const theme = useTheme();
-  const puertaBrand = allBrands.find((b) => b.id === "puerta");
-  if (!puertaBrand) throw new Error("Puerta brand not found");
+  const footerBrand = allBrands.find((b) => b.id === "puerta") ?? brand;
 
   function getComponent(children: ReactNode) {
-    if (!puertaBrand) throw new Error("Puerta brand not found");
-    const href = getBrandHomeHref(puertaBrand, i18n.language);
+    const href = getBrandHomeHref(footerBrand, i18n.language);
     return href !== "about:blank" ? (
       <Link
         to={href}
@@ -53,7 +51,7 @@ export function Footer({ content, brand, allBrands }: FooterProps) {
         <div className="xl:grid xl:grid-cols-3 xl:gap-8">
           <div className="space-y-8">
             <h3 className="mt-2">
-              {getComponent(<BrandLogo size="small" brand={puertaBrand} />)}
+              {getComponent(<BrandLogo size="small" brand={footerBrand} />)}
             </h3>
             {!isEmptyRichText(
               content?.address as RichTextObject | undefined,

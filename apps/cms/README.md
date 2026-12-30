@@ -29,6 +29,9 @@ document/global. Autosaves use Payload's coalesced autosave versions; history is
 not a permanent record of every keystroke. Published content remains on the
 website while newer drafts are being edited. Unpublishing removes content from
 public reads, so unpublish shared globals only when their absence is intended.
+Unpublishing a brand makes its pages unavailable on the public website (404)
+without changing their own publication state. Other published brands continue to
+render; their own branding is used when the Puerta brand is unavailable.
 
 The Payload dependency patch fixes global Restore as Draft to save only a draft
 version and leave the published global unchanged. Its normal restore response

@@ -93,7 +93,9 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData, matches }) => {
     },
     {
       name: "og:site_name",
-      content: rootLoaderData.allBrands.find((b) => b.id === "puerta")!.name,
+      content:
+        rootLoaderData.allBrands.find((b) => b.id === "puerta")?.name ??
+        rootLoaderData.brand.name,
     },
     {
       name: "og:url",
