@@ -44,7 +44,9 @@ the drawer flushes the source draft through Payload without requiring Publish.
 The comparison shows actual saved draft values in every language, without locale
 fallback filling missing translations. Auto-Translate retains the existing
 language selection and overwrite warning, and writes generated text as drafts.
-Review the target languages and publish them explicitly when ready.
+Review the target languages and publish them explicitly when ready. The Payload
+UI patch keeps native version totals correct when several translated locales
+save together.
 
 Translation requests complete before selected results are committed together in
 one database transaction. Source/target revision conflicts return HTTP 409 and

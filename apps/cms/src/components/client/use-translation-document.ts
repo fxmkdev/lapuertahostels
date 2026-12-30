@@ -38,6 +38,8 @@ export function useTranslationDocument() {
     if (!result?.res.ok) return false;
     // Native autosave leaves modified true. No queued autosave should replay stale form data.
     form.setModified(false);
+    info.setMostRecentVersionIsAutosaved(false);
+    info.setUnpublishedVersionCount((count) => count + 1);
     return true;
   }
 
